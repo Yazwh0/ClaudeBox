@@ -26,7 +26,7 @@ internal static class StartupCommands
     public static int Enable()
     {
         using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
-        var command = BuildCommand(InstalledCb(), WindowsTerminal.ConfiguredProfile(Config.Load()));
+        var command = BuildCommand(InstalledCb(), WindowsTerminal.StartupProfile(Config.Load()));
         key.SetValue(ValueName, command);
         Console.WriteLine($"cb restore will run when you log in:\n  {command}");
         return 0;

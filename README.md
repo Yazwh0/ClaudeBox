@@ -159,7 +159,7 @@ Setting it replaces what was there, so give every argument you want each time. P
 
 ### Tab profile
 
-cb's tabs open in a Windows Terminal profile called `ClaudeBox` if you have one, so you can give them their own icon, font or background. Create it in Windows Terminal's settings (you can hide it from the dropdown). Without one, they copy the profile of the tab you run cb from. Use `profile` to pick a different profile by name or GUID:
+cb's tabs open in their own Windows Terminal profile, `ClaudeBox`, so you can give them their own icon, font or background in Windows Terminal's settings. cb adds it the first time it opens a tab, as a fragment (the way apps add profiles, without touching your `settings.json`). It's hidden from the dropdown and uses the Claude desktop app's icon if that's installed, or 📦. Windows Terminal reads it when it next starts; until then, and whenever a profile isn't there, tabs copy the profile of the tab you run cb from. `cb doctor` shows which they get. Use `profile` to pick a different profile by name or GUID:
 
 ```
 cb config set profile "My profile"               a different profile

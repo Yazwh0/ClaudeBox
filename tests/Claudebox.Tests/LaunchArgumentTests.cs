@@ -158,6 +158,36 @@ public class LaunchArgumentTests
     }
 
     [Fact]
+    public void Fragment_AddedOnlyForTheDefaultWhenWindowsTerminalHasNone()
+    {
+        Assert.True(ProfileFragment.ShouldAdd(new Config(), Profiles("cmd"), exists: false));
+        Assert.True(ProfileFragment.ShouldAdd(new Config(), null, exists: false));
+        Assert.False(ProfileFragment.ShouldAdd(new Config(), Profiles("cmd"), exists: true));
+        Assert.False(ProfileFragment.ShouldAdd(new Config(), Profiles("ClaudeBox"), exists: false));
+        Assert.False(ProfileFragment.ShouldAdd(new Config { Profile = "none" }, Profiles("cmd"), exists: false));
+        Assert.False(ProfileFragment.ShouldAdd(new Config { Profile = "Mine" }, Profiles("cmd"), exists: false));
+    }
+
+    [Fact]
+    public void Fragment_IsAHiddenClaudeBoxProfile()
+    {
+        using var doc = JsonDocument.Parse(ProfileFragment.Build(@"C:\icons\box.ico"));
+        var profile = doc.RootElement.GetProperty("profiles")[0];
+
+        Assert.Equal("ClaudeBox", profile.GetProperty("name").GetString());
+        Assert.Equal(@"C:\icons\box.ico", profile.GetProperty("icon").GetString());
+        Assert.True(profile.GetProperty("hidden").GetBoolean());
+    }
+
+    [Fact]
+    public void StartupProfile_UsesTheFragmentBeforeWindowsTerminalHasReadIt()
+    {
+        Assert.Equal("ClaudeBox", WindowsTerminal.StartupProfile(new Config(), Profiles("{cmd}"), fragmentExists: true, "{cmd}"));
+        Assert.Equal("{cmd}", WindowsTerminal.StartupProfile(new Config(), Profiles("{cmd}"), fragmentExists: false, "{cmd}"));
+        Assert.Equal("{cmd}", WindowsTerminal.StartupProfile(new Config { Profile = "none" }, Profiles("{cmd}"), fragmentExists: true, "{cmd}"));
+    }
+
+    [Fact]
     public void ProfileFor_MissingWorkProfile_FallsBackToConfigs()
     {
         var config = new Config();

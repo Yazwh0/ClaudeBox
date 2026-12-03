@@ -127,6 +127,8 @@ internal static class InfoCommands
         if (OperatingSystem.IsWindows())
             Note(StartupCommands.Current() is null ? "cb restore doesn't run when you log in (cb startup enable)" : "cb restore runs when you log in");
 
+        Note(WindowsTerminal.DescribeProfile(Config.Load()));
+
         if (Directory.Exists(AppPaths.Bin))
         {
             var copies = Directory.GetDirectories(AppPaths.Bin).Length;
