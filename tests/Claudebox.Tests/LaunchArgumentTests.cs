@@ -132,6 +132,56 @@ public class LaunchArgumentTests
     }
 
     [Fact]
+    public void KnownProfile_MadeUpProfile_IsDropped()
+    {
+        var profiles = new HashSet<string>(["{0CAA0DAD-35BE-5F56-A8FF-AFCEEEAA6101}"], StringComparer.OrdinalIgnoreCase);
+
+        Assert.Equal("{0caa0dad-35be-5f56-a8ff-afceeeaa6101}", WindowsTerminal.KnownProfile("{0caa0dad-35be-5f56-a8ff-afceeeaa6101}", profiles));
+        Assert.Null(WindowsTerminal.KnownProfile("{3ad42e7b-e073-5f3e-ac57-1c259ffa86a8}", profiles));
+        Assert.Null(WindowsTerminal.KnownProfile(null, profiles));
+    }
+
+    [Fact]
+    public void KnownProfile_UnreadableSettings_KeepsTheId()
+    {
+        Assert.Equal("{abc}", WindowsTerminal.KnownProfile("{abc}", null));
+    }
+
+    [Fact]
+    public void ParseProfileGuids_ReadsListWithCommentsAndTrailingCommas()
+    {
+        var guids = WindowsTerminal.ParseProfileGuids("""
+            {
+                // a comment
+                "profiles": {
+                    "defaults": {},
+                    "list": [
+                        { "guid": "{aaa}", "name": "cmd" },
+                        { "name": "no guid" },
+                        { "guid": "{bbb}", "source": "Windows.Terminal.Wsl", },
+                    ],
+                },
+            }
+            """);
+
+        Assert.Equal(["{aaa}", "{bbb}"], guids!.Order());
+    }
+
+    [Fact]
+    public void ParseProfileGuids_ReadsOlderPlainArray()
+    {
+        Assert.Equal(["{aaa}"], WindowsTerminal.ParseProfileGuids("""{ "profiles": [ { "guid": "{aaa}" } ] }""")!);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("""{ "theme": "dark" }""")]
+    public void ParseProfileGuids_Unreadable_IsNull(string json)
+    {
+        Assert.Null(WindowsTerminal.ParseProfileGuids(json));
+    }
+
+    [Fact]
     public void Arguments_SeveralTabs_AreSeparatedBySemicolons()
     {
         var args = WindowsTerminal.BuildArguments([Record("one"), Record("two")], ["cb.exe"], newWindow: false);
