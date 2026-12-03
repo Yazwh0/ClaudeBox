@@ -158,9 +158,10 @@ var workClaudeArgs = new Option<string?>("--claude-args")
 {
     Description = "Extra arguments for claude in this type's sessions, in quotes, e.g. \"--permission-mode plan\", or none",
 };
-var workAddCommand = new Command("add", "Add a work type, or change one") { workName, workColour, workScheme, workClaudeArgs };
+var workProfile = new Option<string?>("--profile") { Description = "Windows Terminal profile (name or GUID) for this type's tabs, or none" };
+var workAddCommand = new Command("add", "Add a work type, or change one") { workName, workColour, workScheme, workClaudeArgs, workProfile };
 workAddCommand.SetAction(r => ConfigCommands.AddWork(
-    r.GetValue(workName)!, r.GetValue(workColour), r.GetValue(workScheme), r.GetValue(workClaudeArgs)));
+    r.GetValue(workName)!, r.GetValue(workColour), r.GetValue(workScheme), r.GetValue(workClaudeArgs), r.GetValue(workProfile)));
 var workRmCommand = new Command("rm", "Remove a work type") { workName };
 workRmCommand.SetAction(r => ConfigCommands.RemoveWork(r.GetValue(workName)!));
 var workLsCommand = new Command("ls", "List work types");

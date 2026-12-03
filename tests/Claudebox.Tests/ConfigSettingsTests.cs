@@ -76,6 +76,31 @@ public sealed class ConfigSettingsTests : IDisposable
     }
 
     [Fact]
+    public void SetWork_Profile_SetKeptAndCleared()
+    {
+        var config = new Config();
+        config.SetWork("hotfix", null, null, profile: " Claude hotfix ");
+        Assert.Equal("Claude hotfix", config.FindWork("hotfix")?.Profile);
+
+        config.SetWork("hotfix", "teal", null);
+        Assert.Equal("Claude hotfix", config.FindWork("hotfix")?.Profile);
+
+        config.SetWork("hotfix", null, null, profile: "none");
+        Assert.Null(config.FindWork("hotfix")?.Profile);
+    }
+
+    [Fact]
+    public void ProfileSetting_SetAndUnset()
+    {
+        var config = new Config();
+        Assert.Equal("ClaudeBox", config.Profile);
+        Assert.Equal("Mine", ConfigSettings.Set(config, "profile", " Mine "));
+        Assert.Equal("none", ConfigSettings.Set(config, "profile", "NONE"));
+        Assert.Equal("ClaudeBox", ConfigSettings.Unset(config, "profile"));
+        Assert.Equal("ClaudeBox", config.Profile);
+    }
+
+    [Fact]
     public void SetWork_BadColour_Throws()
     {
         Assert.Throws<ConfigException>(() => new Config().SetWork("bug", "blurple", null));

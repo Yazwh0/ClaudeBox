@@ -126,9 +126,43 @@ public class LaunchArgumentTests
     [Fact]
     public void Arguments_WithProfile_PassItToEachTab()
     {
-        var args = WindowsTerminal.BuildArguments([Record("one"), Record("two")], ["cb.exe"], newWindow: false, "{abc}");
+        var args = WindowsTerminal.BuildArguments([Record("one"), Record("two")], ["cb.exe"], newWindow: false,
+            r => r.Name == "one" ? "{abc}" : "Claude");
         Assert.Equal(2, args.Count(a => a == "--profile"));
         Assert.Equal("{abc}", args[args.IndexOf("--profile") + 1]);
+        Assert.Equal("Claude", args[args.LastIndexOf("--profile") + 1]);
+    }
+
+    private static SessionRecord OfWork(string? work) => new() { Name = "a", Cwd = "c", Work = work };
+
+    private static HashSet<string> Profiles(params string[] names) => new(names, StringComparer.OrdinalIgnoreCase);
+
+    [Fact]
+    public void ProfileFor_WorkTypeThenConfigThenCurrentTab()
+    {
+        var config = new Config { Profile = "Mine" };
+        config.Work["hotfix"].Profile = "Mine hotfix";
+        var profiles = Profiles("Mine", "Mine hotfix", "{cmd}");
+
+        Assert.Equal("Mine hotfix", WindowsTerminal.ProfileFor(config, OfWork("hotfix"), "{cmd}", profiles));
+        Assert.Equal("Mine", WindowsTerminal.ProfileFor(config, OfWork("feature"), "{cmd}", profiles));
+        Assert.Equal("{cmd}", WindowsTerminal.ProfileFor(new Config { Profile = "none" }, OfWork("feature"), "{cmd}", profiles));
+        Assert.Null(WindowsTerminal.ProfileFor(new Config { Profile = "none" }, OfWork(null), null, profiles));
+    }
+
+    [Fact]
+    public void ProfileFor_DefaultIsClaudeBoxWhenItExists()
+    {
+        Assert.Equal("ClaudeBox", WindowsTerminal.ProfileFor(new Config(), OfWork(null), "{cmd}", Profiles("ClaudeBox", "{cmd}")));
+        Assert.Equal("{cmd}", WindowsTerminal.ProfileFor(new Config(), OfWork(null), "{cmd}", Profiles("{cmd}")));
+    }
+
+    [Fact]
+    public void ProfileFor_MissingWorkProfile_FallsBackToConfigs()
+    {
+        var config = new Config();
+        config.Work["hotfix"].Profile = "Gone";
+        Assert.Equal("ClaudeBox", WindowsTerminal.ProfileFor(config, OfWork("hotfix"), "{cmd}", Profiles("ClaudeBox")));
     }
 
     [Fact]
@@ -148,9 +182,9 @@ public class LaunchArgumentTests
     }
 
     [Fact]
-    public void ParseProfileGuids_ReadsListWithCommentsAndTrailingCommas()
+    public void ParseProfiles_ReadsGuidsAndNamesWithCommentsAndTrailingCommas()
     {
-        var guids = WindowsTerminal.ParseProfileGuids("""
+        var guids = WindowsTerminal.ParseProfiles("""
             {
                 // a comment
                 "profiles": {
@@ -164,21 +198,21 @@ public class LaunchArgumentTests
             }
             """);
 
-        Assert.Equal(["{aaa}", "{bbb}"], guids!.Order());
+        Assert.Equal(["cmd", "no guid", "{aaa}", "{bbb}"], guids!.Order(StringComparer.Ordinal));
     }
 
     [Fact]
-    public void ParseProfileGuids_ReadsOlderPlainArray()
+    public void ParseProfiles_ReadsOlderPlainArray()
     {
-        Assert.Equal(["{aaa}"], WindowsTerminal.ParseProfileGuids("""{ "profiles": [ { "guid": "{aaa}" } ] }""")!);
+        Assert.Equal(["{aaa}"], WindowsTerminal.ParseProfiles("""{ "profiles": [ { "guid": "{aaa}" } ] }""")!);
     }
 
     [Theory]
     [InlineData("not json")]
     [InlineData("""{ "theme": "dark" }""")]
-    public void ParseProfileGuids_Unreadable_IsNull(string json)
+    public void ParseProfiles_Unreadable_IsNull(string json)
     {
-        Assert.Null(WindowsTerminal.ParseProfileGuids(json));
+        Assert.Null(WindowsTerminal.ParseProfiles(json));
     }
 
     [Fact]

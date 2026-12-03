@@ -15,23 +15,39 @@ internal static class WindowsTerminal
     /// A tab started from a command (wt.exe cb restore, as at login) gets a made-up profile instead, and
     /// passing that on makes every tab lose your profile's icon and settings, so only real ones count.
     /// </summary>
-    internal static string? CurrentProfile => KnownProfile(Environment.GetEnvironmentVariable("WT_PROFILE_ID"), AllProfileGuids());
+    internal static string? CurrentProfile => CurrentProfileIn(AllProfiles());
 
-    /// <summary>Every installed build's profiles together, or null if no settings file could be read.</summary>
-    private static HashSet<string>? AllProfileGuids()
+    private static string? CurrentProfileIn(IReadOnlySet<string>? profiles) =>
+        KnownProfile(Environment.GetEnvironmentVariable("WT_PROFILE_ID"), profiles);
+
+    /// <summary>
+    /// The profile for tabs that aren't for one session (the startup window): the config's if
+    /// Windows Terminal has it, otherwise the current tab's.
+    /// </summary>
+    internal static string? ConfiguredProfile(Config config)
     {
-        var found = SettingsFiles().Select(ReadProfileGuids).OfType<HashSet<string>>().ToList();
+        var profiles = AllProfiles();
+        return KnownProfile(Configured(config.Profile), profiles) ?? CurrentProfileIn(profiles);
+    }
+
+    /// <summary>Every installed build's profile GUIDs and names together, or null if no settings file could be read.</summary>
+    private static HashSet<string>? AllProfiles()
+    {
+        var found = SettingsFiles().Select(ReadProfiles).OfType<HashSet<string>>().ToList();
         return found.Count == 0 ? null : found.SelectMany(g => g).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
-    /// <summary>The ID if it's one of the profiles; kept as it is when the profiles couldn't be read.</summary>
+    /// <summary>The ID or name if it's one of the profiles; kept as it is when the profiles couldn't be read.</summary>
     internal static string? KnownProfile(string? id, IReadOnlySet<string>? profiles) =>
         string.IsNullOrEmpty(id) ? null
         : profiles is null || profiles.Contains(id) ? id
         : null;
 
-    /// <summary>The profile GUIDs in a Windows Terminal settings file, which allows comments and trailing commas.</summary>
-    internal static HashSet<string>? ParseProfileGuids(string json)
+    /// <summary>"none" in the config means no profile of cb's own: copy the current tab's.</summary>
+    private static string? Configured(string? profile) => profile is null || Config.IsNone(profile) ? null : profile;
+
+    /// <summary>The profile GUIDs and names in a Windows Terminal settings file, which allows comments and trailing commas.</summary>
+    internal static HashSet<string>? ParseProfiles(string json)
     {
         try
         {
@@ -46,9 +62,12 @@ internal static class WindowsTerminal
             var list = profiles.ValueKind == JsonValueKind.Object && profiles.TryGetProperty("list", out var l) ? l : profiles;
             if (list.ValueKind != JsonValueKind.Array)
                 return null;
+            // wt -p takes a GUID or a name.
             return list.EnumerateArray()
-                .Where(p => p.ValueKind == JsonValueKind.Object && p.TryGetProperty("guid", out var g) && g.ValueKind == JsonValueKind.String)
-                .Select(p => p.GetProperty("guid").GetString()!)
+                .Where(p => p.ValueKind == JsonValueKind.Object)
+                .SelectMany(p => new[] { "guid", "name" }
+                    .Select(key => p.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null))
+                .OfType<string>()
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
         catch (JsonException)
@@ -57,11 +76,11 @@ internal static class WindowsTerminal
         }
     }
 
-    private static HashSet<string>? ReadProfileGuids(string path)
+    private static HashSet<string>? ReadProfiles(string path)
     {
         try
         {
-            return File.Exists(path) ? ParseProfileGuids(File.ReadAllText(path)) : null;
+            return File.Exists(path) ? ParseProfiles(File.ReadAllText(path)) : null;
         }
         catch (IOException)
         {
@@ -83,24 +102,39 @@ internal static class WindowsTerminal
     }
 
     /// <summary>Opens one tab per session, each running `cb run &lt;id&gt;`, in a single wt call.</summary>
-    public static void OpenTabs(IReadOnlyList<SessionRecord> records, bool newWindow = false)
+    public static void OpenTabs(IReadOnlyList<SessionRecord> records, Config config, bool newWindow = false)
     {
         var info = new ProcessStartInfo("wt.exe") { UseShellExecute = false };
-        foreach (var arg in BuildArguments(records, AppCopy.Command(), newWindow, CurrentProfile))
+        var profiles = AllProfiles();
+        var current = CurrentProfileIn(profiles);
+        foreach (var arg in BuildArguments(records, AppCopy.Command(), newWindow, r => ProfileFor(config, r, current, profiles)))
             info.ArgumentList.Add(arg);
 
         using var process = Process.Start(info)
             ?? throw new InvalidOperationException("Failed to start Windows Terminal (wt.exe).");
     }
 
-    internal static List<string> BuildArguments(IReadOnlyList<SessionRecord> records, IReadOnlyList<string> cbCommand, bool newWindow, string? profile = null)
+    /// <summary>
+    /// The session's work type's profile, then the config's (ClaudeBox unless changed), then the
+    /// current tab's. One Windows Terminal doesn't have is skipped, so the default does nothing until
+    /// you make a ClaudeBox profile. Read at each launch like claudeArgs, so a change applies to
+    /// existing sessions the next time they open.
+    /// </summary>
+    internal static string? ProfileFor(Config config, SessionRecord record, string? current, IReadOnlySet<string>? profiles)
+    {
+        var workProfile = record.Work is { } work ? config.FindWork(work)?.Profile : null;
+        return KnownProfile(Configured(workProfile), profiles) ?? KnownProfile(Configured(config.Profile), profiles) ?? current;
+    }
+
+    internal static List<string> BuildArguments(IReadOnlyList<SessionRecord> records, IReadOnlyList<string> cbCommand, bool newWindow,
+        Func<SessionRecord, string?>? profileFor = null)
     {
         List<string> args = ["-w", newWindow ? "new" : "0"];
         for (var i = 0; i < records.Count; i++)
         {
             if (i > 0)
                 args.Add(";");
-            args.AddRange(BuildTabArguments(records[i], cbCommand, profile));
+            args.AddRange(BuildTabArguments(records[i], cbCommand, profileFor?.Invoke(records[i])));
         }
         return args;
     }

@@ -24,6 +24,14 @@ internal sealed class Config
     public List<string> ClaudeArgs { get; set; } = [];
     public string? DefaultWork { get; set; } = "general";
 
+    /// <summary>
+    /// Windows Terminal profile (name or GUID) for cb's tabs, used if Windows Terminal has it;
+    /// "none", or a profile it doesn't have, copies the current tab's.
+    /// </summary>
+    public string Profile { get; set; } = DefaultProfile;
+
+    internal const string DefaultProfile = "ClaudeBox";
+
     /// <summary>Name for `cb` on its own; {folder} is the current folder's name. Clashes get a number.</summary>
     public string DefaultName { get; set; } = "Claude";
     public NameClashConfig NameClash { get; set; } = new();
@@ -58,6 +66,9 @@ internal sealed class Config
             var config = JsonSerializer.Deserialize<Config>(File.ReadAllText(path), JsonOptions) ?? new Config();
             config.Work = new Dictionary<string, WorkType>(config.Work, StringComparer.OrdinalIgnoreCase);
             config.Aliases = new Dictionary<string, string>(config.Aliases, StringComparer.OrdinalIgnoreCase);
+            // "profile": null by hand would otherwise get past the default.
+            if (string.IsNullOrWhiteSpace(config.Profile))
+                config.Profile = DefaultProfile;
             return config;
         }
         catch (JsonException e)
@@ -80,7 +91,7 @@ internal sealed class Config
     public WorkType? FindWork(string name) => Work.GetValueOrDefault(name);
 
     /// <summary>Adds a work type, or changes the one with that name. Returns true if it was added.</summary>
-    public bool SetWork(string name, string? colour, string? scheme, string? claudeArgs = null)
+    public bool SetWork(string name, string? colour, string? scheme, string? claudeArgs = null, string? profile = null)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ConfigException("The work type needs a name.");
@@ -93,6 +104,8 @@ internal sealed class Config
             workType.Scheme = IsNone(scheme) ? null : scheme;
         if (claudeArgs is not null)
             workType.ClaudeArgs = IsNone(claudeArgs) || Claudebox.Aliases.Split(claudeArgs) is not { Count: > 0 } args ? null : args;
+        if (profile is not null)
+            workType.Profile = IsNone(profile) || profile.Trim().Length == 0 ? null : profile.Trim();
         return added;
     }
 
@@ -138,4 +151,8 @@ internal sealed class WorkType
     /// <summary>Passed to claude after the config's claudeArgs, read at each launch (unlike colours, which a session keeps).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? ClaudeArgs { get; set; }
+
+    /// <summary>Windows Terminal profile for this type's tabs, ahead of the config's. Read at each launch.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Profile { get; set; }
 }
