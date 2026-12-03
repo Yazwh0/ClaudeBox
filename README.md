@@ -94,7 +94,7 @@ Reopens sessions in tabs, all in one go. On its own it reopens only sessions tha
 
 ### `cb startup`
 
-Shows whether `cb restore` runs when you log in. `cb startup enable` turns it on and `cb startup disable` turns it off. It's added to your Startup apps (the per-user Run key), and opens a new Windows Terminal window with the restored sessions as tabs. The window and tabs use the profile of the tab you ran `cb startup enable` from, so run it again from a different profile to change it.
+Shows whether `cb restore` runs when you log in. `cb startup enable` turns it on and `cb startup disable` turns it off. It's added to your Startup apps (the per-user Run key), and opens a new Windows Terminal window with the restored sessions as tabs. The window uses the same profile as the tabs (see [Tab profile](#tab-profile)), falling back to the one you ran `cb startup enable` from; run it again after changing it.
 
 ### `cb set <session>`
 
@@ -157,13 +157,26 @@ cb config unset claudeArgs
 
 Setting it replaces what was there, so give every argument you want each time. Put quotes round the whole value when there's more than one argument, and round any single argument that has spaces in it (`"--append-system-prompt \"be brief\""`). These arguments are used on every launch, including resumes and restores, and go before any you gave a session with `cb new <name> -- <claude args>`.
 
+### Tab profile
+
+cb's tabs open in a Windows Terminal profile called `ClaudeBox` if you have one, so you can give them their own icon, font or background. Create it in Windows Terminal's settings (you can hide it from the dropdown). Without one, they copy the profile of the tab you run cb from. Use `profile` to pick a different profile by name or GUID:
+
+```
+cb config set profile "My profile"               a different profile
+cb work add hotfix --profile "ClaudeBox hotfix"  hotfix tabs get their own
+cb config set profile none                       always copy the current tab's
+cb config unset profile                          back to ClaudeBox
+```
+
+A work type's profile comes first, then `profile`, then the current tab's; any that Windows Terminal doesn't have is skipped. Like Claude arguments, it's read each time a session opens.
+
 ### `cb work`
 
 Lists the work types, their colours, Claude arguments, and which is the default.
 
 | Command | Description |
 | --- | --- |
-| `cb work add <type> [--colour <c>] [--scheme <s>] [--claude-args "<args>"]` | Add a work type, or change one; `none` clears a colour, scheme or Claude arguments |
+| `cb work add <type> [--colour <c>] [--scheme <s>] [--claude-args "<args>"] [--profile <p>]` | Add a work type, or change one; `none` clears a colour, scheme, Claude arguments or profile |
 | `cb work rm <type>` | Remove a work type (not the default one) |
 
 Sessions keep the colour they were given, so changing a work type doesn't recolour existing sessions; use `cb set <session> --work <type>` for that. Claude arguments are different: they're read each time a session opens, so a change applies to the type's existing sessions the next time they're opened.
@@ -217,6 +230,7 @@ cb sets each tab's title instead of Claude, so the tab keeps the session's name 
   "claudePath": null,
   "claudeArgs": [],
   "defaultWork": "general",
+  "profile": "ClaudeBox",
   "defaultName": "Claude",
   "nameClash": { "action": "ask", "nonInteractive": "fail", "renamePattern": "{name} {n}" },
   "work": {
@@ -235,10 +249,11 @@ cb sets each tab's title instead of Claude, so the tab keeps the session's name 
 | `claudeArgs` | Extra arguments for `claude` on every launch, e.g. `--remote-control` (see [`cb config`](#cb-config)) |
 | `defaultName` | Name for `cb` on its own; `{folder}` is replaced with the current folder's name |
 | `defaultWork` | Work type when `--work` isn't given |
+| `profile` | Windows Terminal profile for cb's tabs, if it exists, or `none` (see [Tab profile](#tab-profile)) |
 | `nameClash.action` | What `cb new` does when the name is taken: `ask`, `resume`, `replace`, `rename` or `fail` |
 | `nameClash.nonInteractive` | The same, when there's no one to ask (e.g. in a script) |
 | `nameClash.renamePattern` | How `rename` makes a free name; needs `{n}` |
-| `work` | Work types: a tab `colour`, and optionally a Windows Terminal colour `scheme` for the whole pane and `claudeArgs` for their sessions |
+| `work` | Work types: a tab `colour`, and optionally a Windows Terminal colour `scheme` for the whole pane, a `profile`, and `claudeArgs` for their sessions |
 | `aliases` | Shortcuts for `cb` commands (see [`cb alias`](#cb-alias)) |
 
 Colours can be a name or hex (`#RRGGBB` or `#RGB`), and names are saved as names rather than converted to hex. `red`, `orange`, `amber`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink` and `grey` are picked to look good as tab colours; any other standard web colour name works too (`crimson`, `navy`, `darkorange`, ...). Spaces and case don't matter, so `Dark Orange` is `darkorange`.

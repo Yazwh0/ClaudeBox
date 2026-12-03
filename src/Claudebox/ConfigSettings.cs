@@ -35,6 +35,12 @@ internal static class ConfigSettings
             (c, v) => c.Work.Keys.FirstOrDefault(k => k.Equals(v, StringComparison.OrdinalIgnoreCase))
                 ?? throw new ConfigException($"Unknown work type '{v}'. Configured: {string.Join(", ", c.Work.Keys)}. Add one with cb work add.")),
 
+        new("profile", "Windows Terminal profile (name or GUID) for cb's tabs, if it exists; none copies the current tab's",
+            c => c.Profile, (c, v) => c.Profile = v ?? Config.DefaultProfile,
+            (_, v) => Config.IsNone(v) ? "none"
+                : v.Trim().Length > 0 ? v.Trim()
+                : throw new ConfigException("The profile can't be empty. Use none to copy the current tab's.")),
+
         new("nameClash.action", "What cb new does when the name is taken",
             c => c.NameClash.Action, (c, v) => c.NameClash.Action = v ?? new NameClashConfig().Action,
             (_, v) => NameClash.Parse(v).ToString().ToLowerInvariant()),

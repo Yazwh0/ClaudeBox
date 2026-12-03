@@ -181,7 +181,7 @@ internal static class SessionCommands
             }
         }
 
-        WindowsTerminal.OpenTabs(toRestore, newWindow || !WindowsTerminal.IsHosting);
+        WindowsTerminal.OpenTabs(toRestore, Config.Load(), newWindow || !WindowsTerminal.IsHosting);
         Console.WriteLine($"Restored {toRestore.Count} session{(toRestore.Count == 1 ? "" : "s")}.");
         return 0;
     }
@@ -590,7 +590,7 @@ internal static class SessionCommands
         if (here || !WindowsTerminal.IsHosting)
             return new ClaudeLauncher(store, config).Run(record);
 
-        WindowsTerminal.OpenTabs([record]);
+        WindowsTerminal.OpenTabs([record], config);
         Console.WriteLine($"Opened '{record.Name}' in a new tab.");
         return 0;
     }
