@@ -94,7 +94,7 @@ Reopens sessions in tabs, all in one go. On its own it reopens only sessions tha
 
 ### `cb startup`
 
-Shows whether `cb restore` runs when you log in. `cb startup enable` turns it on and `cb startup disable` turns it off. It's added to your Startup apps (the per-user Run key), and opens a new Windows Terminal window with the restored sessions as tabs.
+Shows whether `cb restore` runs when you log in. `cb startup enable` turns it on and `cb startup disable` turns it off. It's added to your Startup apps (the per-user Run key), and opens a new Windows Terminal window with the restored sessions as tabs. The window and tabs use the profile of the tab you ran `cb startup enable` from, so run it again from a different profile to change it.
 
 ### `cb set <session>`
 

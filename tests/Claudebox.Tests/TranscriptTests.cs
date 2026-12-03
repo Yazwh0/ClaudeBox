@@ -48,6 +48,13 @@ public sealed class TranscriptTests : IDisposable
         Assert.Equal("wt.exe -w new \"C:\\tools\\cb.exe\" restore", StartupCommands.BuildCommand(@"C:\tools\cb.exe"));
     }
 
+    [Fact]
+    public void StartupCommand_WithProfile_OpensTheWindowInIt()
+    {
+        Assert.Equal("wt.exe -w new -p \"{abc}\" \"C:\\tools\\cb.exe\" restore",
+            StartupCommands.BuildCommand(@"C:\tools\cb.exe", "{abc}"));
+    }
+
     private string Write(string name, string content)
     {
         Directory.CreateDirectory(_dir);

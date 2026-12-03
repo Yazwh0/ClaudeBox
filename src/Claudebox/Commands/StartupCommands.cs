@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using Claudebox.Terminal;
 
 namespace Claudebox.Commands;
 
@@ -25,7 +26,7 @@ internal static class StartupCommands
     public static int Enable()
     {
         using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
-        var command = BuildCommand(InstalledCb());
+        var command = BuildCommand(InstalledCb(), WindowsTerminal.CurrentProfile);
         key.SetValue(ValueName, command);
         Console.WriteLine($"cb restore will run when you log in:\n  {command}");
         return 0;
@@ -53,7 +54,12 @@ internal static class StartupCommands
         return key?.GetValue(ValueName) as string;
     }
 
-    internal static string BuildCommand(string cb) => $"wt.exe -w new \"{cb}\" restore";
+    /// <summary>
+    /// With the profile of the tab you ran cb startup enable from: without one, wt makes up a profile
+    /// for the restore tab, and the restored tabs would lose your profile's icon and settings.
+    /// </summary>
+    internal static string BuildCommand(string cb, string? profile = null) =>
+        profile is null ? $"wt.exe -w new \"{cb}\" restore" : $"wt.exe -w new -p \"{profile}\" \"{cb}\" restore";
 
     /// <summary>
     /// The installed tool's shim, which stays put across updates; the running copy may be a
