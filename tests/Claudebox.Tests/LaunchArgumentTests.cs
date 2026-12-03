@@ -158,14 +158,16 @@ public class LaunchArgumentTests
     }
 
     [Fact]
-    public void Fragment_AddedOnlyForTheDefaultWhenWindowsTerminalHasNone()
+    public void Fragment_WrittenForTheDefaultUnlessYouMadeYourOwn()
     {
-        Assert.True(ProfileFragment.ShouldAdd(new Config(), Profiles("cmd"), exists: false));
-        Assert.True(ProfileFragment.ShouldAdd(new Config(), null, exists: false));
-        Assert.False(ProfileFragment.ShouldAdd(new Config(), Profiles("cmd"), exists: true));
-        Assert.False(ProfileFragment.ShouldAdd(new Config(), Profiles("ClaudeBox"), exists: false));
-        Assert.False(ProfileFragment.ShouldAdd(new Config { Profile = "none" }, Profiles("cmd"), exists: false));
-        Assert.False(ProfileFragment.ShouldAdd(new Config { Profile = "Mine" }, Profiles("cmd"), exists: false));
+        Assert.True(ProfileFragment.ShouldWrite(new Config(), Profiles("cmd"), exists: false));
+        Assert.True(ProfileFragment.ShouldWrite(new Config(), null, exists: false));
+        // Ours, which Windows Terminal has read: kept up to date.
+        Assert.True(ProfileFragment.ShouldWrite(new Config(), Profiles("ClaudeBox"), exists: true));
+        // One you made yourself.
+        Assert.False(ProfileFragment.ShouldWrite(new Config(), Profiles("ClaudeBox"), exists: false));
+        Assert.False(ProfileFragment.ShouldWrite(new Config { Profile = "none" }, Profiles("cmd"), exists: false));
+        Assert.False(ProfileFragment.ShouldWrite(new Config { Profile = "Mine" }, Profiles("cmd"), exists: true));
     }
 
     [Fact]
