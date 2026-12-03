@@ -21,14 +21,35 @@ internal static class WindowsTerminal
         KnownProfile(Environment.GetEnvironmentVariable("WT_PROFILE_ID"), profiles);
 
     /// <summary>
-    /// The profile for tabs that aren't for one session (the startup window): the config's if
-    /// Windows Terminal has it, otherwise the current tab's.
+    /// The profile for the window cb startup opens when you log in: the config's if Windows Terminal
+    /// has it, otherwise the current tab's. Windows Terminal starts afresh
+    /// then, so it'll have read cb's profile fragment even if the running one hasn't yet.
     /// </summary>
-    internal static string? ConfiguredProfile(Config config)
+    internal static string? StartupProfile(Config config)
     {
         var profiles = AllProfiles();
-        return KnownProfile(Configured(config.Profile), profiles) ?? CurrentProfileIn(profiles);
+        if (ProfileFragment.Ensure(config, profiles))
+            Console.WriteLine($"Added a {ProfileFragment.Name} profile to Windows Terminal for cb's tabs.");
+        return StartupProfile(config, profiles, ProfileFragment.Exists, CurrentProfileIn(profiles));
     }
+
+    /// <summary>For cb doctor: which profile cb's tabs get.</summary>
+    internal static string DescribeProfile(Config config)
+    {
+        var profiles = AllProfiles();
+        if (Configured(config.Profile) is not { } profile)
+            return "Tabs copy the profile of the tab you run cb from (profile is none)";
+        if (KnownProfile(profile, profiles) is not null)
+            return $"Tabs open in the {profile} Windows Terminal profile";
+        if (string.Equals(profile, ProfileFragment.Name, StringComparison.OrdinalIgnoreCase) && ProfileFragment.Exists)
+            return $"The {profile} profile is added but Windows Terminal hasn't read it yet: restart it ({ProfileFragment.Path})";
+        return $"Windows Terminal has no {profile} profile, so tabs copy the profile of the tab you run cb from";
+    }
+
+    internal static string? StartupProfile(Config config, IReadOnlySet<string>? profiles, bool fragmentExists, string? current) =>
+        fragmentExists && string.Equals(config.Profile, ProfileFragment.Name, StringComparison.OrdinalIgnoreCase)
+            ? ProfileFragment.Name
+            : KnownProfile(Configured(config.Profile), profiles) ?? current;
 
     /// <summary>Every installed build's profile GUIDs and names together, or null if no settings file could be read.</summary>
     private static HashSet<string>? AllProfiles()
@@ -106,6 +127,8 @@ internal static class WindowsTerminal
     {
         var info = new ProcessStartInfo("wt.exe") { UseShellExecute = false };
         var profiles = AllProfiles();
+        if (ProfileFragment.Ensure(config, profiles))
+            Console.WriteLine($"Added a {ProfileFragment.Name} profile to Windows Terminal for cb's tabs. They'll use it once Windows Terminal restarts.");
         var current = CurrentProfileIn(profiles);
         foreach (var arg in BuildArguments(records, AppCopy.Command(), newWindow, r => ProfileFor(config, r, current, profiles)))
             info.ArgumentList.Add(arg);
