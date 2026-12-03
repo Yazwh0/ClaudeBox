@@ -2,6 +2,8 @@
 
 `cb` runs Claude Code sessions in named, colour-coded Windows Terminal tabs, keeps track of them, and brings back the ones that were running after a reboot.
 
+> ClaudeBox is an independent project. It isn't affiliated with, endorsed by or supported by Anthropic. Claude and Claude Code are Anthropic's products and trademarks; ClaudeBox just runs the Claude Code you've installed. See [NOTICE](NOTICE.md).
+
 ## Install
 
 ```
@@ -159,7 +161,7 @@ Setting it replaces what was there, so give every argument you want each time. P
 
 ### Tab profile
 
-cb's tabs open in their own Windows Terminal profile, `ClaudeBox`, so you can give them their own icon, font or background in Windows Terminal's settings. cb adds it the first time it opens a tab, as a fragment (the way apps add profiles, without touching your `settings.json`). It's hidden from the dropdown and uses the Claude desktop app's icon if that's installed, or 📦. Windows Terminal reads it when it next starts; until then, and whenever a profile isn't there, tabs copy the profile of the tab you run cb from. `cb doctor` shows which they get. Use `profile` to pick a different profile by name or GUID:
+cb's tabs open in their own Windows Terminal profile, `ClaudeBox`, so you can give them their own icon, font or background in Windows Terminal's settings. cb adds it the first time it opens a tab, as a fragment (the way apps add profiles, without touching your `settings.json`). It's hidden from the dropdown and has the Claude icon, which cb copies next to the fragment so it stays put when cb updates. The icon is Anthropic's and this profile is the only thing cb uses it for (see [NOTICE](NOTICE.md)). cb keeps the fragment up to date; changes show once Windows Terminal restarts. Windows Terminal reads it when it next starts; until then, and whenever a profile isn't there, tabs copy the profile of the tab you run cb from. `cb doctor` shows which they get. Use `profile` to pick a different profile by name or GUID:
 
 ```
 cb config set profile "My profile"               a different profile

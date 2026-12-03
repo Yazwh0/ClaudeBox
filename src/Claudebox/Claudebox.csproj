@@ -15,7 +15,7 @@
     <PackageId>BitMagic.ClaudeBox.Cli</PackageId>
     <Version>0.1.0-dev</Version>
     <Authors>Yazwh0</Authors>
-    <Description>Named, colour-coded Claude Code sessions in Windows Terminal tabs that come back after a reboot.</Description>
+    <Description>Named, colour-coded Claude Code sessions in Windows Terminal tabs that come back after a reboot. An independent project, not affiliated with Anthropic.</Description>
     <PackageTags>claude;claude-code;windows-terminal;cli;tool</PackageTags>
     <PackageProjectUrl>https://github.com/Yazwh0/ClaudeBox</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Yazwh0/ClaudeBox.git</RepositoryUrl>
@@ -27,6 +27,12 @@
   <ItemGroup>
     <None Include="..\..\LICENSE" Pack="true" PackagePath="\" />
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\NOTICE.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <!-- Anthropic's Claude icon: only for the Windows Terminal profile cb adds (see ProfileFragment and NOTICE.md). -->
+  <ItemGroup>
+    <None Include="Assets\claude.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
