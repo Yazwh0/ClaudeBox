@@ -8,11 +8,13 @@ internal static class SessionFilter
 
     /// <summary>
     /// Never a running session. With exitedOnly, only ones deliberately ended: interrupted ones, and
-    /// ones closed with their whole window, stay restorable.
+    /// ones closed with their whole window, stay restorable. With interruptedOnly, only those. Both
+    /// together are the same as neither.
     /// </summary>
     public static bool IsRemovable(SessionRecord record, bool alive, bool exitedOnly, string? work,
-        bool closedWithOthers = false) =>
-        !alive && MatchesWork(record, work) && (!exitedOnly || !record.Open && !closedWithOthers);
+        bool closedWithOthers = false, bool interruptedOnly = false) =>
+        !alive && MatchesWork(record, work)
+        && (exitedOnly == interruptedOnly || interruptedOnly == (record.Open || closedWithOthers));
 
     /// <summary>True if the session runs in the folder or one inside it.</summary>
     public static bool IsUnder(SessionRecord record, string folder)

@@ -26,6 +26,7 @@ internal sealed class ExamplesHelpAction(SynchronousCommandLineAction standardHe
           cb set 2 --work hotfix              change a session's name, work type, colour or scheme
           cb rm "API refactor"                forget a session (its transcript is kept)
           cb rm --exited                      forget every exited or closed session
+          cb rm --interrupted                 forget every interrupted session, e.g. from a closed window
           cb rm --work hotfix                 forget every hotfix session that isn't running
           cb rm --exited -y                   ... without asking first
           cb adopt                            add a Claude session started outside cb (pick from this folder)

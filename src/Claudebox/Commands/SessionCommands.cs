@@ -471,14 +471,16 @@ internal static class SessionCommands
     }
 
     /// <summary>
-    /// Removes one session, or in bulk: with exited, every session that was deliberately ended;
-    /// with a work type, every session of that type that isn't running. Both together narrow it.
+    /// Removes one session, or in bulk: with exited, every session that was deliberately ended; with
+    /// interrupted, every one that wasn't; with both, either. A work type narrows those, or on its own
+    /// is every session of that type that isn't running.
     /// </summary>
-    public static int Remove(string? query, bool exited, string? work, bool yes, bool forgetTranscript)
+    public static int Remove(string? query, bool exited, bool interrupted, string? work, bool yes,
+        bool forgetTranscript)
     {
-        var bulk = exited || work is not null;
+        var bulk = exited || interrupted || work is not null;
         if (query is null == !bulk)
-            return Fail("Give either a session to remove, or --exited and/or --work.");
+            return Fail("Give either a session to remove, or --exited, --interrupted and/or --work.");
 
         var store = SessionStore.Default;
         var sessions = store.ReadAll();
@@ -488,10 +490,13 @@ internal static class SessionCommands
         {
             var closedTogether = RestorePlanner.ClosedTogether(sessions);
             targets = sessions.Where(s => SessionFilter.IsRemovable(s, ProcessLiveness.IsAlive(s), exited, work,
-                closedTogether.Contains(s.Id))).ToList();
+                closedTogether.Contains(s.Id), interrupted)).ToList();
             if (targets.Count == 0)
             {
-                Console.WriteLine(work is null ? "No exited sessions." : $"No '{work}' sessions to remove.");
+                Console.WriteLine(work is not null ? $"No '{work}' sessions to remove."
+                    : exited && interrupted ? "No exited or interrupted sessions."
+                    : interrupted ? "No interrupted sessions."
+                    : "No exited sessions.");
                 return 0;
             }
 

@@ -101,12 +101,14 @@ var rmSession = new Argument<string?>("session")
     Arity = ArgumentArity.ZeroOrOne,
 };
 var rmExited = new Option<bool>("--exited") { Description = "Remove every session that was exited or closed (not interrupted ones)" };
+var rmInterrupted = new Option<bool>("--interrupted") { Description = "Remove every interrupted session (shutdown, crash or closed window)" };
 var rmWork = new Option<string?>("--work", "-w") { Description = "Remove every session of this work type that isn't running" };
 var rmYes = new Option<bool>("--yes", "-y") { Description = "Don't ask before removing several sessions" };
 var rmForget = new Option<bool>("--forget-transcript") { Description = "Also delete Claude's transcript of the conversation" };
-var rmCommand = new Command("rm", "Remove a session from cb") { rmSession, rmExited, rmWork, rmYes, rmForget };
+var rmCommand = new Command("rm", "Remove a session from cb") { rmSession, rmExited, rmInterrupted, rmWork, rmYes, rmForget };
 rmCommand.SetAction(r => SessionCommands.Remove(
-    r.GetValue(rmSession), r.GetValue(rmExited), r.GetValue(rmWork), r.GetValue(rmYes), r.GetValue(rmForget)));
+    r.GetValue(rmSession), r.GetValue(rmExited), r.GetValue(rmInterrupted), r.GetValue(rmWork), r.GetValue(rmYes),
+    r.GetValue(rmForget)));
 
 // adopt
 var adoptSession = new Argument<string?>("session-id")
