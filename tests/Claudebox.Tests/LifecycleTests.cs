@@ -126,6 +126,22 @@ public class LifecycleTests
         Assert.False(SessionFilter.IsRemovable(interrupted, alive: false, exitedOnly: true, work: null));
     }
 
+    [Theory]
+    [InlineData(true, SessionStatus.Interrupted, false, true)]
+    [InlineData(false, SessionStatus.Closed, true, true)]   // closed with its window
+    [InlineData(false, SessionStatus.Closed, false, false)]
+    [InlineData(false, SessionStatus.Exited, false, false)]
+    public void Removable_InterruptedOnly(bool open, string status, bool closedWithOthers, bool expected)
+    {
+        var record = Record(open: open, status: status);
+        Assert.Equal(expected, SessionFilter.IsRemovable(record, alive: false, exitedOnly: false, work: null,
+            closedWithOthers, interruptedOnly: true));
+        Assert.True(SessionFilter.IsRemovable(record, alive: false, exitedOnly: true, work: null,
+            closedWithOthers, interruptedOnly: true));
+        Assert.False(SessionFilter.IsRemovable(record, alive: true, exitedOnly: false, work: null,
+            closedWithOthers, interruptedOnly: true));
+    }
+
     [Fact]
     public void MatchesWork_NoFilter_MatchesSessionsWithoutWork()
     {
