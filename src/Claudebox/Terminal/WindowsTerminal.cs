@@ -137,20 +137,27 @@ internal static class WindowsTerminal
             ?? throw new InvalidOperationException("Failed to start Windows Terminal (wt.exe).");
     }
 
-    /// <summary>Opens cb dash in a window of its own, in the folder cb was run from.</summary>
-    public static void OpenDashboard(string title, Config config)
+    /// <summary>Opens cb dash in a tab of its own, in the folder cb was run from.</summary>
+    public static void OpenDashboard(string title, Config config, bool newWindow)
     {
         var info = new ProcessStartInfo("wt.exe") { UseShellExecute = false };
-        List<string> args = ["-w", "new", "new-tab", "--title", title];
         var profiles = AllProfiles();
-        if ((KnownProfile(Configured(config.Profile), profiles) ?? CurrentProfileIn(profiles)) is { } profile)
-            args.AddRange(["--profile", profile]);
-        args.AddRange(["-d", Escape(Environment.CurrentDirectory), .. AppCopy.Command().Select(Escape), "dash"]);
-        foreach (var arg in args)
+        var profile = KnownProfile(Configured(config.Profile), profiles) ?? CurrentProfileIn(profiles);
+        foreach (var arg in BuildDashboardArguments(title, Environment.CurrentDirectory, AppCopy.Command(), newWindow, profile))
             info.ArgumentList.Add(arg);
 
         using var process = Process.Start(info)
             ?? throw new InvalidOperationException("Failed to start Windows Terminal (wt.exe).");
+    }
+
+    internal static List<string> BuildDashboardArguments(string title, string folder, IReadOnlyList<string> cbCommand, bool newWindow, string? profile)
+    {
+        List<string> args = ["-w", newWindow ? "new" : "0", "new-tab", "--title", Escape(title)];
+        if (profile is not null)
+            args.AddRange(["--profile", profile]);
+        // --here, or it would open another tab.
+        args.AddRange(["-d", Escape(folder), .. cbCommand.Select(Escape), "dash", "--here"]);
+        return args;
     }
 
     /// <summary>

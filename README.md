@@ -65,7 +65,7 @@ Reopens a saved session with its conversation, in its own folder. Refuses if it'
 
 ### `cb dash`
 
-Shows every session on one screen, in this tab, with what Claude is doing in each, how long it's been doing it, what it has running in the background, the folder and its git branch, and the last thing you and Claude said. It keeps itself up to date. Running sessions come first, and any that need you stand out.
+Shows every session on one screen, in a new tab called Claude Dash, with what Claude is doing in each, how long it's been doing it, what it has running in the background, the folder and its git branch, and the last thing you and Claude said. It keeps itself up to date. Running sessions come first, and any that need you stand out.
 
 Hover over a session and click it to go to its tab, or to resume it if it isn't running. Or use the keys:
 
@@ -83,7 +83,10 @@ Hover over a session and click it to go to its tab, or to resume it if it isn't 
 
 | Option | |
 | --- | --- |
-| `--window` | Open it in a window of its own, to keep beside your sessions, or go to it if it's already open. Sessions you open from there still go in the window your others are in |
+| `--here` | Run in this tab |
+| `--window` | Open it in a window of its own, to keep beside your sessions. Sessions you open from there still go in the window your others are in |
+
+If it's already open, `cb dash` goes to it instead of opening another.
 
 The columns fit what's in them. Drag the line at the right of a heading to make a column wider or narrower, and double-click it to go back to fitting. Widths are remembered (in `%APPDATA%\claudebox\dashboard.json`).
 
@@ -322,7 +325,7 @@ Sessions are kept in `%APPDATA%\claudebox\sessions.json`, with the previous save
 dotnet tool update -g BitMagic.ClaudeBox.Cli
 ```
 
-Tabs run a private copy of `cb` (in `%APPDATA%\claudebox\bin`), so you can update while sessions are open; old copies are removed once nothing is using them. A session started with `--here`, or `cb dash` without `--window`, runs from the installed tool itself, so close those before updating.
+Tabs run a private copy of `cb` (in `%APPDATA%\claudebox\bin`), so you can update while sessions are open; old copies are removed once nothing is using them. A session or dashboard started with `--here` runs from the installed tool itself, so close those before updating.
 
 ## Building from source
 
