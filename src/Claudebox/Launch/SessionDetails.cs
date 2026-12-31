@@ -65,6 +65,73 @@ internal static class SessionDetails
         }
     }
 
+    /// <summary>Something you or Claude said.</summary>
+    internal sealed record Message(bool IsYou, string Text);
+
+    /// <summary>What was said, oldest first, from the last few megabytes: no tools, subagents, or anything Claude Code adds itself.</summary>
+    public static List<Message> Conversation(string transcript)
+    {
+        const int tail = 4 * 1024 * 1024;
+        List<Message> messages = [];
+        try
+        {
+            if (!File.Exists(transcript))
+                return messages;
+            using var file = new FileStream(transcript, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            file.Seek(-Math.Min(tail, file.Length), SeekOrigin.End);
+            using var reader = new StreamReader(file, Encoding.UTF8);
+            while (reader.ReadLine() is { } line)
+            {
+                if (!line.Contains("\"type\":\"user\"") && !line.Contains("\"type\":\"assistant\""))
+                    continue;
+                try
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    if (Said(doc.RootElement) is not { } said)
+                        continue;
+                    // Claude says things between using tools, which reads as one.
+                    if (!said.IsYou && messages is [.., { IsYou: false } last])
+                        messages[^1] = last with { Text = last.Text + "\n\n" + said.Text };
+                    else
+                        messages.Add(said);
+                }
+                catch (JsonException)
+                {
+                    // Cut off by where the read started, or still being written.
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // What there is will do.
+        }
+        return messages;
+    }
+
+    /// <summary>What a line of a transcript says, if it's something either of you said.</summary>
+    public static Message? Said(JsonElement line) => Text(line, "type") switch
+    {
+        "user" when Typed(line) is { Length: > 0 } text => new Message(true, text),
+        "assistant" when Reply(line) is { Length: > 0 } text => new Message(false, text),
+        _ => null,
+    };
+
+    /// <summary>What you typed, if you did: tool results and notes from Claude Code are also from the user.</summary>
+    private static string? Typed(JsonElement line)
+    {
+        if (IsTrue(line, "isSidechain") || IsTrue(line, "isMeta") || IsTrue(line, "isCompactSummary") || !line.TryGetProperty("message", out var message)
+            || message.ValueKind != JsonValueKind.Object || !message.TryGetProperty("content", out var content))
+            return null;
+        var text = content.ValueKind == JsonValueKind.String ? content.GetString()!
+            : content.ValueKind == JsonValueKind.Array ? string.Join('\n', content.EnumerateArray()
+                .Where(c => c.ValueKind == JsonValueKind.Object && Text(c, "type") == "text").Select(c => Text(c, "text")))
+            : "";
+        text = text.Trim();
+        return text.StartsWith('<') ? null : text;
+    }
+
+    private static bool IsTrue(JsonElement line, string name) => line.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+
     private static string? Latest(List<string> lines, Func<JsonElement, string?> read)
     {
         for (var i = lines.Count - 1; i >= 0; i--)

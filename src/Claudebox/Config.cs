@@ -35,6 +35,9 @@ internal sealed class Config
     /// <summary>Name for `cb` on its own; {folder} is the current folder's name. Clashes get a number.</summary>
     public string DefaultName { get; set; } = "Claude";
     public NameClashConfig NameClash { get; set; } = new();
+    /// <summary>Whether the dashboard asks NuGet, once a day, if there's a newer cb.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+    public NotifyConfig Notify { get; set; } = new();
 
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Replace)]
     public Dictionary<string, WorkType> Work { get; set; } = new(StringComparer.OrdinalIgnoreCase)
@@ -134,6 +137,33 @@ internal sealed class Config
     }
 
     internal static bool IsNone(string value) => value.Equals("none", StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>When a session's tab shows a Windows notification.</summary>
+internal sealed class NotifyConfig
+{
+    public const string Everything = "all";
+
+    /// <summary>"all", "none", or a list of approval, question, failed and finished.</summary>
+    public string When { get; set; } = Everything;
+
+    /// <summary>How many seconds Claude has to have worked for finishing to be worth a notification.</summary>
+    public int LongJob { get; set; } = 60;
+
+    public bool Wants(Live.AlertKind kind) => When.Equals(Everything, StringComparison.OrdinalIgnoreCase)
+        || When.Split(',', StringSplitOptions.TrimEntries).Contains(kind.ToString(), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The setting tidied up, or an error if it has something else in it.</summary>
+    internal static string Check(string value)
+    {
+        var parts = value.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries).Select(p => p.ToLowerInvariant()).Distinct().ToList();
+        string[] kinds = [.. Enum.GetNames<Live.AlertKind>().Select(k => k.ToLowerInvariant())];
+        if (parts is [Everything] or ["none"])
+            return parts[0];
+        if (parts.Count == 0 || parts.Except(kinds).Any())
+            throw new ConfigException($"notify.when can be all, none, or any of {string.Join(", ", kinds)} with commas between.");
+        return string.Join(",", parts);
+    }
 }
 
 internal sealed class NameClashConfig

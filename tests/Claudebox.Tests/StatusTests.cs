@@ -130,7 +130,7 @@ public sealed class StatusTests
     public void InterruptHook_OnlyForClaudesThatHaveIt(string? version, bool expected)
     {
         Assert.Equal(expected, HooksFile.HasInterrupt(version));
-        Assert.Equal(expected, HooksFile.Build(["cb.exe"], HooksFile.HasInterrupt(version)).Contains("\"Interrupt\""));
+        Assert.Equal(expected, HooksFile.Build(["cb.exe"], version).Contains("\"Interrupt\""));
     }
 
     [Fact]

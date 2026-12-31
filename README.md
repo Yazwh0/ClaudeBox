@@ -21,6 +21,7 @@ cb                                  start a session here, in a new tab, called "
 cb new "Login bug" --work hotfix    start a named session with a red tab
 cb ls                               see what you've got
 cb dash                             see it all on one screen, and click to switch
+cb next                             go to whichever session has needed you longest
 cb restore                          after a reboot, reopen what was running
 ```
 
@@ -48,12 +49,15 @@ Starts a new named session. Anything after `--` is passed to `claude`, e.g. `cb 
 | `-w`, `--work <type>` | Work type from the config, which sets the tab colour |
 | `--colour <colour>` | Tab colour, overriding the work type's (`--color` works too) |
 | `--here` | Run in this tab |
+| `--worktree` | Give the session its own copy of the git repository |
 | `--on-clash <action>` | If the name is taken: `ask`, `resume`, `replace`, `rename` or `fail` |
 | `--resume-existing` | Same as `--on-clash resume` |
 | `--replace` | Same as `--on-clash replace` |
 | `--rename-pattern <p>` | Pattern for a free name, e.g. `"{name} {n}"` |
 
 If the name is taken, `cb` asks whether to resume it, delete it and start again, or use a different name (see `nameClash` in the config).
+
+With `--worktree`, Claude makes a git worktree for the session in `.claude/worktrees`, named after it, with its own branch, so sessions working on the same repository don't change each other's files. Resuming the session goes back to it, and when you exit, Claude asks whether to keep it. Claude only does this in a folder you've already told it you trust, so open it there once first. If you start a session without one in a checkout another session is using, cb says so.
 
 ### `cb resume <session>`
 
@@ -65,7 +69,7 @@ Reopens a saved session with its conversation, in its own folder. Refuses if it'
 
 ### `cb dash`
 
-Shows every session on one screen, in a new tab called Claude Dash, with what Claude is doing in each, how long it's been doing it, what it has running in the background, the folder and its git branch, and the last thing you and Claude said. It keeps itself up to date. Running sessions come first, and any that need you stand out.
+Shows every session on one screen, in a new tab called Claude Dash, with what Claude is doing in each, how long it's been doing it, how full its context is, what it has running in the background, the folder, its git branch and pull request, and the last thing you and Claude said. The top line has how much of your 5 hour and weekly limits you've used. It keeps itself up to date. Running sessions come first, and any that need you stand out.
 
 Hover over a session and click it to go to its tab, or to resume it if it isn't running. Or use the keys:
 
@@ -73,7 +77,12 @@ Hover over a session and click it to go to its tab, or to resume it if it isn't 
 | --- | --- |
 | Up, Down (or `K`, `J`), or its number in `cb ls` (1 to 9) | Choose a session |
 | Enter | Go to its tab, or resume it |
-| `N` | Start a new session: pick its name, folder and work type |
+| `Y` | See everything the session is asking, and approve, refuse or answer it (see [`cb answer`](#cb-answer-session-answer)) |
+| `G` | Go to the session that has needed you longest, like `cb next` |
+| `S` | Send the session a prompt, or queue one (see [`cb send`](#cb-send-session-prompt)). Pasting several lines works |
+| `V` | Read back through the conversation |
+| `/` | Search every conversation, and open one (see [`cb search`](#cb-search-words)) |
+| `N` | Start a new session: pick its name, folder and work type, and whether it gets its own copy of the repository |
 | `R` | Reopen interrupted sessions, like `cb restore` |
 | `D` | Forget a session that isn't running, after asking; its transcript is kept |
 | `L` | Lock the session, or unlock it (see [`cb lock`](#cb-lock-session)); locked ones have a `§` |
@@ -88,6 +97,12 @@ Hover over a session and click it to go to its tab, or to resume it if it isn't 
 
 If it's already open, `cb dash` goes to it instead of opening another.
 
+By the branch, `*3` is three files changed and not committed, `↑1` a commit to push and `↓1` one to pull. The branch is amber when another running session is working in the same checkout. Pull requests and their checks come from [GitHub's `gh`](https://cli.github.com), if you have it and are signed in.
+
+To approve something you have to have seen all of it, so a long command or edit has to be scrolled to the end first.
+
+When there's a newer cb, the bottom line says so. It asks NuGet at most once a day, which you can turn off with `cb config set checkForUpdates false`.
+
 The columns fit what's in them. Drag the line at the right of a heading to make a column wider or narrower, and double-click it to go back to fitting. Widths are remembered (in `%APPDATA%\claudebox\dashboard.json`).
 
 The name in the banner changes every ten minutes. It's still ClaudeBox underneath.
@@ -100,9 +115,41 @@ The animation only plays while the dashboard is in front, and stops after two mi
 
 Goes to the tab a session is running in, in any window, or resumes it if it isn't running. cb finds the tab by its title, so it can't find one you've renamed, or a session that's still running outside cb.
 
+### `cb next`
+
+Goes to the session that has been waiting longest for you to approve or answer something, or that stopped on an error.
+
+### `cb answer <session> [<answer>]`
+
+Shows what a session is asking and answers it without going to its tab. Leave the answer off to be asked. For approval it can be `yes`, `no`, or what to do instead, which Claude is told so it can carry on; `no` on its own stops it, like pressing Esc. For a question it's the number of an option (several with commas between, where that's allowed) or your own words.
+
+| Option | |
+| --- | --- |
+| `--id <id>` | Which prompt you're answering, from `cb info` or `cb ls --json`. Needed to approve something without being shown it and asked, as in a script, so you can't approve something other than what you looked at |
+
+You can still answer in the tab as usual; whichever comes first counts.
+
+### `cb send <session> <prompt>`
+
+Gives a session a prompt. If Claude is busy it waits until it has finished, so you can queue several, e.g. `cb send 2 "now run the tests"`. A prompt can also be piped in, for one with several lines.
+
+| Option | |
+| --- | --- |
+| `--now` | Send it even while Claude is working, to read when it can |
+| `--list` | Show what's waiting to be sent |
+| `--clear` | Forget what's waiting to be sent |
+
+cb types it into the tab for you. If you're part way through writing something there, it waits until you've sent or cleared it. The queue goes when the session is closed.
+
+`cb answer` and `cb send` refuse to run from inside Claude, so that it doesn't approve its own requests or speak for you in another session. That's there to stop it happening casually rather than as a security barrier: anything running as you could get round it.
+
+### `cb search <words>`
+
+Finds conversations by what you or Claude said in them, in any folder and whether or not cb knows about them, and offers to open one. All the words have to be in the same message, or in the conversation's title.
+
 ### `cb ls`
 
-Lists sessions with their work type (in its colour), status, how long ago they were last active and their folder. Each keeps its number when others are filtered out, so `cb resume 3` always means the same session.
+Lists sessions with their work type (in its colour), status, how long ago they were last active, how full their context is and their folder, and then how much of your limits you've used (see [Context and limits](#context-and-limits)). Each keeps its number when others are filtered out, so `cb resume 3` always means the same session.
 
 | Option | |
 | --- | --- |
@@ -114,7 +161,7 @@ Lists sessions with their work type (in its colour), status, how long ago they w
 
 ### `cb info <session>`
 
-Shows everything about a session: its status and pid, the conversation's title, work type, colour, folder, Claude's session ID (and earlier ones from before a `/clear`), where its transcript is, the Claude arguments it gets and where each comes from, and when it was created, last active and closed.
+Shows everything about a session: its status and pid, what it's asking, how full its context is, its git branch and pull request, which other sessions are working on the same files, the conversation's title, work type, colour, folder, Claude's session ID (and earlier ones from before a `/clear`), where its transcript is, the Claude arguments it gets and where each comes from, and when it was created, last active and closed.
 
 ### `cb doctor`
 
@@ -268,7 +315,21 @@ An alias is one word and can't be the name of a `cb` command. Its command is wha
 
 cb sets each tab's title instead of Claude, so the tab keeps the session's name rather than Claude's title for the conversation. While Claude has subagents running, their number goes on the end, e.g. `● Name +2`. `cb ls`, `cb info` and `cb dash` also show what Claude has running in the background, e.g. `2 agents, 1 command`, and `cb info` and the dashboard say what each one is. A session can be `waiting` for you while they carry on. The hooks that run on every tool call run in the background, so they don't slow Claude down.
 
-Most of this comes from Claude's hooks, but there isn't one for everything, such as when you approve a tool or run a `!` command. So `cb ls`, `cb info` and `cb dash` also check what Claude says it's doing. Tab titles only change with the hooks, so they can lag behind until the next one. In sessions running outside cb, there's only what Claude says to go on.
+Most of this comes from Claude's hooks, but there isn't one for everything, such as when you approve a tool or run a `!` command. So tab titles, `cb ls`, `cb info` and `cb dash` also go by what Claude says it's doing. In sessions running outside cb, there's only what Claude says to go on.
+
+## Notifications
+
+Each session's own tab tells you, with a Windows notification, when Claude needs you to approve something, asks you a question, stops on an error, or finishes something that took a minute or more. The dashboard doesn't have to be open. Click it to go to the tab. You don't get one if you're already looking at that tab or deal with it within a few seconds, and it goes away once you have.
+
+```
+cb config set notify.when approval,question     only when Claude needs an answer
+cb config set notify.when none                  none at all
+cb config set notify.longJob 300                only say it's finished after five minutes or more
+```
+
+## Context and limits
+
+Claude only tells its status line how full the context is and how much of your 5 hour and weekly limits is used. So if you have a status line, cb goes in front of it, keeps a copy of what it's told and passes it on; yours works as it did. If you don't have one, cb leaves it that way and can't show these. Run `/statusline` in Claude to make one, then reopen your sessions.
 
 ## Expiry
 
@@ -289,6 +350,8 @@ The countdown is worked out from when the transcript last changed, which is cb's
   "defaultWork": "general",
   "profile": "ClaudeBox",
   "defaultName": "Claude",
+  "checkForUpdates": true,
+  "notify": { "when": "all", "longJob": 60 },
   "nameClash": { "action": "ask", "nonInteractive": "fail", "renamePattern": "{name} {n}" },
   "work": {
     "general":  {},
@@ -307,6 +370,9 @@ The countdown is worked out from when the transcript last changed, which is cb's
 | `defaultName` | Name for `cb` on its own; `{folder}` is replaced with the current folder's name |
 | `defaultWork` | Work type when `--work` isn't given |
 | `profile` | Windows Terminal profile for cb's tabs, if it exists, or `none` (see [Tab profile](#tab-profile)) |
+| `checkForUpdates` | Whether the dashboard checks once a day for a new version of cb |
+| `notify.when` | Which [notifications](#notifications) you get: `all`, `none`, or any of `approval`, `question`, `failed` and `finished` with commas between |
+| `notify.longJob` | How many seconds Claude has to work for before you're told it has finished |
 | `nameClash.action` | What `cb new` does when the name is taken: `ask`, `resume`, `replace`, `rename` or `fail` |
 | `nameClash.nonInteractive` | The same, when there's no one to ask (e.g. in a script) |
 | `nameClash.renamePattern` | How `rename` makes a free name; needs `{n}` |
@@ -319,6 +385,8 @@ Colours can be a name or hex (`#RRGGBB` or `#RGB`), and names are saved as names
 
 `cb` starts `claude` with a session ID it chooses and passes some hooks with `--settings`, so your own Claude settings aren't touched. The hooks keep the session ID up to date after `/clear` and track whether Claude is busy or waiting. Exiting Claude or closing its tab marks the session as ended; a shutdown or crash leaves it open, which is how `cb restore` knows what to bring back. Claude exiting with an error counts as a crash. Closing a window closes all its tabs within a second or two, so sessions closed less than two seconds apart count as interrupted too; this also covers the terminal crashing, which looks like the window being closed. A window with only one tab looks like closing that tab, so it stays closed.
 
+While a session is open, its tab's cb, its hooks, the dashboard and your commands leave each other files in `%APPDATA%\claudebox\live`; nothing goes over the network. When Claude wants approval, a hook writes down what for and waits, and gives Claude the answer if one turns up. Prompts are typed into the tab, once cb has checked on screen that the box is free, and only sent if what's there is exactly what was typed. The folder for a session is deleted when it closes.
+
 Sessions are kept in `%APPDATA%\claudebox\sessions.json`, with the previous save as `sessions.json.bak`. If the file is ever damaged, cb goes back to the backup and keeps the damaged one as `sessions.json.damaged`.
 
 ## Updating
@@ -328,6 +396,8 @@ dotnet tool update -g BitMagic.ClaudeBox.Cli
 ```
 
 Tabs run a private copy of `cb` (in `%APPDATA%\claudebox\bin`), so you can update while sessions are open; old copies are removed once nothing is using them. A session or dashboard started with `--here` runs from the installed tool itself, so close those before updating.
+
+Open sessions carry on with the version they were started with. Close and resume them to get what's new.
 
 ## Building from source
 

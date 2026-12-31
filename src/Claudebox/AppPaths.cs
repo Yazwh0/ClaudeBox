@@ -17,6 +17,12 @@ internal static class AppPaths
 
     public static string Log => Path.Combine(Root, "cb.log");
 
+    /// <summary>The newest version of cb there is, and when that was checked (see Updates).</summary>
+    public static string Latest => Path.Combine(Root, "latest.json");
+
+    /// <summary>What running sessions and the rest of cb leave for each other (see LiveFolder).</summary>
+    public static string Live => Path.Combine(Root, "live");
+
     /// <summary>Private copies of cb that tabs and hooks run from (see AppCopy).</summary>
     public static string Bin => Path.Combine(Root, "bin");
 

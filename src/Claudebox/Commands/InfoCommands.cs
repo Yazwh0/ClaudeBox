@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using Claudebox.Launch;
+using Claudebox.Live;
 using Claudebox.Registry;
 using Claudebox.Terminal;
 
@@ -20,9 +21,17 @@ internal static class InfoCommands
         var useColour = !Console.IsOutputRedirected;
         var now = DateTimeOffset.Now;
 
+        var number = sessions.IndexOf(s) + 1;
         Row("Name", s.Name);
-        Row("Number", $"{sessions.IndexOf(s) + 1} (id {s.ShortId})");
+        Row("Number", $"{number} (id {s.ShortId})");
         Row("Status", status + (ProcessLiveness.IsAlive(s) ? $" (pid {s.Pid})" : ""));
+        if (ProcessLiveness.IsAlive(s))
+        {
+            foreach (var ask in Asks.Pending(s.Id))
+                Row("Asking", $"{Notifier.Cut(ask.Summary, 200)} (cb answer {number} --id {ask.Id})");
+            if (Prompts.List(s.Id) is { Count: > 0 } queued)
+                Row("Queued", $"{queued.Count} prompt{(queued.Count == 1 ? "" : "s")} (cb send {number} --list)");
+        }
         if (ProcessLiveness.IsAlive(s) && BackgroundTask.Summary(s) is { Length: > 0 } background)
         {
             Row("Background", background);
@@ -31,11 +40,27 @@ internal static class InfoCommands
         }
         if (s.Locked)
             Row("Locked", "yes, so cb rm leaves it alone");
+        var usage = ProcessLiveness.IsAlive(s) ? Usage.Of(s.Id) : null;
+        if (usage?.Context is { } context)
+            Row("Context", $"{context}%{(usage.ContextSize is { } size ? $" of {size / 1000}k" : "")}{(usage.Model is { } model ? $" ({model})" : "")}");
         Row("Title", title ?? "-");
         Row("Work", s.Work ?? "none");
         Row("Colour", s.Colour is null ? "none" : useColour ? $"{Colours.Ansi(s.Colour)}■{Colours.Reset} {s.Colour}" : s.Colour);
         Row("Scheme", s.Scheme ?? "none");
         Row("Folder", s.Cwd + (Directory.Exists(s.Cwd) ? "" : " (no longer exists)"));
+        if (s.Worktree is { } worktree)
+            Row("Worktree", s.Folder == s.Cwd ? $"{worktree} (Claude makes it again when it's resumed)" : s.Folder);
+        if (Git.State(s.Folder) is { } git)
+        {
+            Row("Git", git.Sentence);
+            if (git.Branch is not (null or "main" or "master") && Git.PullRequest(s.Folder) is { } pr)
+            {
+                Row("Pull request", pr.Sentence);
+                Row("", pr.Url);
+            }
+        }
+        if (ProcessLiveness.IsAlive(s) && SessionListing.Sharing(SessionListing.Rows(sessions, all: true, now), s) is { Count: > 0 } sharing)
+            Row("Shared with", $"{string.Join(", ", sharing)} (working on the same files)");
         Row("Session ID", s.SessionId);
         if (s.PreviousSessionIds.Count > 0)
             Row("Before /clear", string.Join(", ", s.PreviousSessionIds));
@@ -75,6 +100,8 @@ internal static class InfoCommands
         var problems = 0;
 
         Ok($".NET {Environment.Version}");
+        if (Updates.Newer() is { } newer)
+            Note($"cb {newer} is out, and this is {Updates.Current}. To update: {Updates.Command}");
 
         Config? config = null;
         try

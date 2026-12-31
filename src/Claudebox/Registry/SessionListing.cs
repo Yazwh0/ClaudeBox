@@ -14,6 +14,15 @@ internal sealed record SessionRow(int Number, SessionRecord Session, string Stat
 /// <summary>What cb ls and the dashboard show.</summary>
 internal static class SessionListing
 {
+    /// <summary>The running session that has needed you longest, or null if none do.</summary>
+    public static SessionRow? Next(IEnumerable<SessionRow> rows) =>
+        rows.Where(r => r.Alive && SessionStatus.NeedsYou(r.Status)).MinBy(r => r.StatusAt ?? r.Session.LastActiveAt);
+
+    /// <summary>The other running sessions working on the same files: ones in the same git working tree.</summary>
+    public static List<string> Sharing(IEnumerable<SessionRow> rows, SessionRecord session) =>
+        Git.Root(session.Folder) is not { } root ? []
+        : [.. rows.Where(r => r.Alive && r.Session.Id != session.Id && root.Equals(Git.Root(r.Session.Folder), StringComparison.OrdinalIgnoreCase)).Select(r => r.Session.Name)];
+
     /// <summary>Every session, leaving out ones exited or closed over two weeks ago unless they're locked, or all.</summary>
     public static List<SessionRow> Rows(IReadOnlyList<SessionRecord> sessions, bool all, DateTimeOffset now)
     {

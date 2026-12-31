@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Claudebox.Launch;
 
@@ -26,7 +29,18 @@ internal static class HooksFile
     /// </summary>
     private static readonly Version InterruptSince = new(2, 1, 335);
 
-    internal static bool HasInterrupt(string? claudeVersion) => Version.TryParse(claudeVersion, out var version) && version >= InterruptSince;
+    /// <summary>
+    /// The first Claude this has been tried with that shows a permission prompt while its hook is still
+    /// running. An older one might not until the hook has finished, so there it doesn't wait.
+    /// </summary>
+    private static readonly Version HoldSince = new(2, 1, 358);
+
+    /// <summary>As long as you might leave a prompt up, in seconds.</summary>
+    private const int HoldTime = 24 * 60 * 60;
+
+    internal static bool HasInterrupt(string? claudeVersion) => IsAtLeast(claudeVersion, InterruptSince);
+
+    private static bool IsAtLeast(string? claudeVersion, Version needed) => Version.TryParse(claudeVersion, out var version) && version >= needed;
 
     public static readonly string[] Events =
     [
@@ -34,14 +48,19 @@ internal static class HooksFile
         .. AsyncEvents,
     ];
 
+    /// <summary>Tells cb hook to wait for an answer (see Asks).</summary>
+    public const string HoldArgument = "hold";
+
     /// <summary>
     /// Kept beside the copy of cb it calls, so a session's hooks always point at the copy that
-    /// session has pinned, whatever version of cb is installed later.
+    /// session has pinned, whatever version of cb is installed later. Named after what's in it, as that
+    /// depends on the version of Claude and your status line, and other sessions could be using another.
     /// </summary>
-    public static string Write(IReadOnlyList<string> cbCommand, string claude)
+    public static string Write(IReadOnlyList<string> cbCommand, string claude, string cwd)
     {
-        var path = Path.Combine(AppCopy.Folder(cbCommand), "hooks.json");
-        var json = Build(cbCommand, File.Exists(claude) && HasInterrupt(FileVersionInfo.GetVersionInfo(claude).FileVersion));
+        var json = Build(cbCommand, File.Exists(claude) ? FileVersionInfo.GetVersionInfo(claude).FileVersion : null, StatusLine.Wrap(cwd, ForShell(cbCommand)));
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)))[..12];
+        var path = Path.Combine(AppCopy.Folder(cbCommand), $"hooks-{hash}.json");
         if (File.Exists(path) && File.ReadAllText(path) == json)
             return path;
 
@@ -53,13 +72,20 @@ internal static class HooksFile
     }
 
     /// <summary>Forward slashes so the command works whether Claude runs hooks through bash or cmd.</summary>
-    internal static string Build(IReadOnlyList<string> cbCommand, bool interrupt = true)
-    {
-        var command = string.Join(" ", cbCommand.Select(part => $"\"{part.Replace('\\', '/')}\"")) + " hook";
-        var hooks = Events.Where(e => interrupt || e != Interrupt).ToDictionary(
-            e => e,
-            e => new[] { new { hooks = new[] { new { type = "command", command = $"{command} {e}", timeout = 10, @async = AsyncEvents.Contains(e) } } } });
+    private static string ForShell(IReadOnlyList<string> cbCommand) =>
+        string.Join(" ", cbCommand.Select(part => $"\"{part.Replace('\\', '/')}\""));
 
-        return JsonSerializer.Serialize(new { hooks }, Config.JsonOptions);
+    internal static string Build(IReadOnlyList<string> cbCommand, string? claudeVersion, JsonObject? statusLine = null)
+    {
+        var command = ForShell(cbCommand) + " hook";
+        var holds = IsAtLeast(claudeVersion, HoldSince);
+        var hooks = Events.Where(e => e != Interrupt || HasInterrupt(claudeVersion)).ToDictionary(
+            e => e,
+            e => new[] { new { hooks = new[] { holds && e == "PermissionRequest"
+                ? new { type = "command", command = $"{command} {e} {HoldArgument}", timeout = HoldTime, @async = false }
+                : new { type = "command", command = $"{command} {e}", timeout = 10, @async = AsyncEvents.Contains(e) } } } });
+
+        return statusLine is null ? JsonSerializer.Serialize(new { hooks }, Config.JsonOptions)
+            : JsonSerializer.Serialize(new { hooks, statusLine }, Config.JsonOptions);
     }
 }

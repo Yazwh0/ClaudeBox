@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Claudebox.Live;
 using Claudebox.Registry;
 using Claudebox.Terminal;
 
@@ -24,7 +25,7 @@ internal sealed class ClaudeLauncher(SessionStore store, Config config)
         var cbCommand = AppCopy.Command();
         using var pin = AppCopy.Pin(cbCommand);
         var transcriptExists = Transcripts.Find(record.SessionId, record.TranscriptPath) is not null;
-        foreach (var arg in BuildArguments(record, transcriptExists, HooksFile.Write(cbCommand, claude), ConfigArgs(config, record)))
+        foreach (var arg in BuildArguments(record, transcriptExists, HooksFile.Write(cbCommand, claude, record.Cwd), ConfigArgs(config, record)))
             info.ArgumentList.Add(arg);
         info.Environment["CLAUDEBOX_ID"] = record.Id;
         // cb's hooks keep the title as the session's name plus a status icon, so Claude mustn't set
@@ -60,7 +61,10 @@ internal sealed class ClaudeLauncher(SessionStore store, Config config)
             r.ClosedAt = null;
         });
 
-        process.WaitForExit();
+        LiveFolder.Open(record.Id);
+        using (new Watcher(store, record.Id, config))
+            process.WaitForExit();
+        LiveFolder.Close(record.Id);
         // Closing the tab kills Claude too, so WaitForExit can return while the close handler runs.
         if (_closing)
             return process.ExitCode;
@@ -90,6 +94,9 @@ internal sealed class ClaudeLauncher(SessionStore store, Config config)
         List<string> args = transcriptExists
             ? ["--resume", record.SessionId]
             : ["--session-id", record.SessionId];
+        // Claude makes it the first time, and goes back to it after that.
+        if (record.Worktree is { } worktree)
+            args.AddRange(["--worktree", worktree]);
         args.AddRange(["--name", record.Name, "--settings", settingsPath]);
         args.AddRange(configArgs ?? []);
         args.AddRange(record.ClaudeArgs);

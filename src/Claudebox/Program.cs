@@ -5,8 +5,10 @@ using Claudebox.Commands;
 using Claudebox.Registry;
 
 // Hooks run on every prompt and stop, inside Claude, so skip building the whole command line for them.
-if (args is ["hook", var hookEventName])
-    return HookCommand.Handle(hookEventName);
+if (args is ["hook", var hookEventName, .. var hookOptions])
+    return HookCommand.Handle(hookEventName, hold: hookOptions is [Claudebox.Launch.HooksFile.HoldArgument]);
+if (args is [Claudebox.Launch.StatusLine.Argument])
+    return UsageCommand.Handle();
 
 var hereOption = new Option<bool>("--here") { Description = "Run in this tab instead of opening a new one (keeps this tab's colours)" };
 var sessionArgument = new Argument<string>("session") { Description = "Session name, number from 'cb ls', or id prefix" };
@@ -20,6 +22,7 @@ var newOnClash = new Option<string?>("--on-clash") { Description = "If the name 
 var newResumeExisting = new Option<bool>("--resume-existing") { Description = "Same as --on-clash resume" };
 var newReplace = new Option<bool>("--replace") { Description = "Same as --on-clash replace" };
 var newRenamePattern = new Option<string?>("--rename-pattern") { Description = "Pattern for a free name, e.g. \"{name} {n}\"" };
+var newWorktree = new Option<bool>("--worktree") { Description = "Give it its own copy of the git repository to work in, so sessions don't get in each other's way" };
 var newClaudeArgs = new Argument<string[]>("claude-args")
 {
     Description = "Extra arguments for claude, after --",
@@ -27,7 +30,7 @@ var newClaudeArgs = new Argument<string[]>("claude-args")
 };
 var newCommand = new Command("new", "Start a new named Claude session")
 {
-    newName, newDir, newWork, newColour, hereOption, newOnClash, newResumeExisting, newReplace, newRenamePattern, newClaudeArgs,
+    newName, newDir, newWork, newColour, hereOption, newOnClash, newResumeExisting, newReplace, newRenamePattern, newWorktree, newClaudeArgs,
 };
 newCommand.SetAction(r =>
 {
@@ -38,7 +41,7 @@ newCommand.SetAction(r =>
 
     return SessionCommands.New(new NewOptions(
         r.GetValue(newName)!, r.GetValue(newDir), r.GetValue(newWork), r.GetValue(newColour), r.GetValue(hereOption),
-        r.GetValue(newClaudeArgs) ?? [], onClash, r.GetValue(newRenamePattern)));
+        r.GetValue(newClaudeArgs) ?? [], onClash, r.GetValue(newRenamePattern), r.GetValue(newWorktree)));
 });
 
 // resume
@@ -49,10 +52,38 @@ resumeCommand.SetAction(r => SessionCommands.Resume(r.GetValue(sessionArgument)!
 var switchCommand = new Command("switch", "Go to the tab a session is running in, or resume it if it isn't running") { sessionArgument };
 switchCommand.SetAction(r => SessionCommands.Switch(r.GetValue(sessionArgument)!));
 
+// next
+var nextCommand = new Command("next", "Go to the session that has been waiting longest for you to approve or answer something");
+nextCommand.SetAction(_ => SessionCommands.Next());
+
 // dash
 var dashWindow = new Option<bool>("--window") { Description = "Open it in a window of its own, to keep beside your sessions" };
 var dashCommand = new Command("dash", "Show every session on one screen, to switch to, resume or start with the mouse or keys") { hereOption, dashWindow };
 dashCommand.SetAction(r => DashCommand.Run(r.GetValue(hereOption), r.GetValue(dashWindow)));
+
+// answer
+var answerReply = new Argument<string?>("answer")
+{
+    Description = "yes, no, what to do instead, or for a question the number of an option or your own answer (default: ask)",
+    Arity = ArgumentArity.ZeroOrOne,
+};
+var answerId = new Option<string?>("--id") { Description = "Which one you're answering, from cb info or cb ls --json" };
+var answerCommand = new Command("answer", "See what a session is asking you, and answer it from here") { sessionArgument, answerReply, answerId };
+answerCommand.SetAction(r => TalkCommands.Answer(r.GetValue(sessionArgument)!, r.GetValue(answerReply), r.GetValue(answerId)));
+
+// send
+var sendText = new Argument<string[]>("prompt") { Description = "What to tell it (or pipe it in)", Arity = ArgumentArity.ZeroOrMore };
+var sendNow = new Option<bool>("--now") { Description = "Send it even if Claude is working, to read when it can, rather than waiting until it has finished" };
+var sendList = new Option<bool>("--list") { Description = "Show what's waiting to be sent" };
+var sendClear = new Option<bool>("--clear") { Description = "Forget what's waiting to be sent" };
+var sendCommand = new Command("send", "Send a session a prompt, once it has finished what it's doing") { sessionArgument, sendText, sendNow, sendList, sendClear };
+sendCommand.SetAction(r => TalkCommands.Send(
+    r.GetValue(sessionArgument)!, r.GetValue(sendText) ?? [], r.GetValue(sendNow), r.GetValue(sendList), r.GetValue(sendClear)));
+
+// search
+var searchWords = new Argument<string[]>("words") { Description = "What was said, by you or Claude", Arity = ArgumentArity.OneOrMore };
+var searchCommand = new Command("search", "Find an old conversation by what was said in it, from any folder, and open it") { searchWords };
+searchCommand.SetAction(r => SessionCommands.Search(r.GetValue(searchWords)!));
 
 // ls
 var lsAll = new Option<bool>("--all", "-a") { Description = "Include sessions closed more than two weeks ago" };
@@ -209,7 +240,7 @@ runCommand.SetAction(r => SessionCommands.Run(r.GetValue(runId)!));
 var hookEvent = new Argument<string>("event");
 var hookCommand = new Command("hook", "Internal: handle a Claude Code hook") { hookEvent };
 hookCommand.Hidden = true;
-hookCommand.SetAction(r => HookCommand.Handle(r.GetValue(hookEvent)!));
+hookCommand.SetAction(r => HookCommand.Handle(r.GetValue(hookEvent)!, hold: false));
 
 // The informational version ends in +<commit hash>, which is noise in the help.
 var version = typeof(Program).Assembly
@@ -218,7 +249,7 @@ var version = typeof(Program).Assembly
 var root = new RootCommand($"BitMagic ClaudeBox {version}: named, restorable Claude Code sessions. On its own, cb starts a session in this folder.")
 {
     hereOption,
-    dashCommand, newCommand, resumeCommand, switchCommand, lsCommand, infoCommand, restoreCommand, setCommand, renameCommand, rmCommand, lockCommand, unlockCommand, adoptCommand,
+    dashCommand, newCommand, resumeCommand, switchCommand, nextCommand, answerCommand, sendCommand, searchCommand, lsCommand, infoCommand, restoreCommand, setCommand, renameCommand, rmCommand, lockCommand, unlockCommand, adoptCommand,
     doctorCommand,
     startupCommand, configCommand, workCommand, aliasCommand, runCommand, hookCommand,
 };

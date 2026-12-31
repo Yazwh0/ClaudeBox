@@ -22,7 +22,7 @@ internal static class AppCopy
         return File.Exists(exe) ? [exe] : ["dotnet", Path.Combine(target, AppDll)];
     }
 
-    /// <summary>The copy's folder, for files that belong with it (e.g. its hooks.json).</summary>
+    /// <summary>The copy's folder, for files that belong with it (see HooksFile).</summary>
     public static string Folder(IReadOnlyList<string> command) => Path.GetDirectoryName(command[^1])!;
 
     /// <summary>

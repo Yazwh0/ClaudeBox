@@ -175,6 +175,13 @@ public sealed class DashboardTests : IDisposable
                         var hits = DashboardView.Draw(new Canvas(width, height, Theme.Back), state);
                         Assert.All(hits, h => Assert.True(h.X >= 0 && h.X + h.Width <= width));
                     }
+                    foreach (var popup in PopupTests.Every())
+                    {
+                        state.Popup = popup;
+                        var hits = DashboardView.Draw(new Canvas(width, height, Theme.Back), state);
+                        Assert.All(hits, h => Assert.True(h.X >= 0 && h.X + h.Width <= width && h.Y < height));
+                    }
+                    state.Popup = null;
                 }
             }
         }
@@ -189,6 +196,9 @@ public sealed class DashboardTests : IDisposable
         form.Handle(new KeyInput(Key.Delete));
         Assert.Equal("ax", form.Name.Text);
 
+        form.Handle(new KeyInput(Key.BackTab));
+        form.Handle(new KeyInput(Key.None, ' '));
+        Assert.True(form.Worktree);
         form.Handle(new KeyInput(Key.BackTab));
         form.Handle(new KeyInput(Key.Left));
         Assert.Equal("three", form.Work);

@@ -1,5 +1,6 @@
 using Claudebox.Commands;
 using Claudebox.Launch;
+using Claudebox.Live;
 using Claudebox.Registry;
 using Claudebox.Terminal;
 
@@ -18,6 +19,7 @@ internal sealed class DashboardApp
 
     private readonly SessionStore _store = SessionStore.Default;
     private readonly DashboardState _state;
+    private readonly FolderWatcher _folders = new();
     private List<SessionRecord>? _sessions;
     private List<Hit> _hits = [];
     private bool _focused = true;
@@ -63,6 +65,7 @@ internal sealed class DashboardApp
 
     private void Loop(TerminalScreen screen)
     {
+        _folders.Start();
         Canvas? shown = null;
         var nextFrame = DateTime.UtcNow;
         while (!_quit)
@@ -118,16 +121,45 @@ internal sealed class DashboardApp
                 _fileWritten = written;
                 _checked = now;
                 _state.SetRows(SessionListing.Rows(_sessions, _state.ShowAll, DateTimeOffset.Now));
-                foreach (var folder in _state.Rows.Select(r => r.Session.Cwd).Distinct(StringComparer.OrdinalIgnoreCase))
-                    _state.Branches[folder] = SessionDetails.Branch(folder);
+                _state.Usage = _state.Rows.Where(r => r.Alive).Select(r => (r.Session.Id, Usage: Usage.Of(r.Session.Id)))
+                    .Where(u => u.Usage is not null).ToDictionary(u => u.Id, u => u.Usage!);
+                ReadFolders();
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or SessionStoreException)
             {
                 Say(e.Message, error: true);
             }
         }
+        if (now - _asksRead > CheckAsks)
+        {
+            _asksRead = now;
+            _state.Asks = _state.Rows.Where(r => r.Alive).Select(r => (r.Session.Id, Pending: Asks.Pending(r.Session.Id)))
+                .Where(a => a.Pending.Count > 0).ToDictionary(a => a.Id, a => a.Pending);
+            if (_state.Popup is AnswerPopup answering && _state.Asks.GetValueOrDefault(answering.SessionId)?.Exists(a => a.Id == answering.Ask.Id) != true)
+            {
+                _state.Popup = null;
+                Say($"'{answering.Name}' has been answered.", error: false);
+            }
+        }
+        (_state.Popup as ReaderPopup)?.Refresh();
         ReadDetails();
     }
+
+    private void ReadFolders()
+    {
+        _state.NewVersion = _folders.NewVersion;
+        var roots = _state.Rows.Select(r => r.Session.Folder).Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(f => f, Git.Root, StringComparer.OrdinalIgnoreCase);
+        var running = _state.Rows.Where(r => r.Alive && roots[r.Session.Folder] is not null)
+            .ToLookup(r => roots[r.Session.Folder]!, r => r.Session.Name, StringComparer.OrdinalIgnoreCase);
+        _folders.Watch([.. _state.Rows.Where(r => (r.Alive || r.Session.Id == _state.SelectedId) && roots[r.Session.Folder] is not null)
+            .Select(r => r.Session.Folder).Distinct(StringComparer.OrdinalIgnoreCase)]);
+        _state.Folders = roots.ToDictionary(r => r.Key, r => new FolderFacts(r.Value is null ? null : SessionDetails.Branch(r.Key),
+            _folders.Git(r.Key), _folders.PullRequest(r.Key), r.Value is null ? [] : [.. running[r.Value]]), StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static readonly TimeSpan CheckAsks = TimeSpan.FromMilliseconds(500);
+    private DateTime _asksRead;
 
     private void ReadDetails()
     {
@@ -168,7 +200,9 @@ internal sealed class DashboardApp
                 _state.Hover = target;
                 if (mouse.Action is MouseAction.WheelUp or MouseAction.WheelDown)
                 {
-                    if (_state.Form is null)
+                    if (_state.Popup is { } scrolled)
+                        scrolled.Wheel(mouse.Action == MouseAction.WheelUp ? -1 : 1);
+                    else if (_state.Form is null)
                         _state.Move(mouse.Action == MouseAction.WheelUp ? -1 : 1);
                     return;
                 }
@@ -182,6 +216,10 @@ internal sealed class DashboardApp
             case KeyInput { Key: Key.CtrlC }:
                 _quit = true;
                 break;
+            case KeyInput key when _state.Popup is { } popup:
+                popup.Handle(key);
+                ClosePopup(popup);
+                break;
             case KeyInput key when _state.Form is { } form:
                 if (key.Key == Key.Enter)
                     Do(new Target(Act.FormStart));
@@ -193,10 +231,16 @@ internal sealed class DashboardApp
             case KeyInput key when _state.Removing is not null:
                 Do(new Target(char.ToLowerInvariant(key.Char) == 'y' ? Act.Yes : Act.No));
                 break;
-            case KeyInput key:
+            case KeyInput { Pasted: false } key:
                 HandleKey(key);
                 break;
         }
+    }
+
+    private void ClosePopup(Popup popup)
+    {
+        if (popup.Closed && _state.Popup == popup)
+            _state.Popup = null;
     }
 
     /// <summary>Starts dragging a column's edge, or with a second click puts it back to fitting what's in it.</summary>
@@ -246,6 +290,11 @@ internal sealed class DashboardApp
                     'a' => Act.ToggleAll,
                     'q' => Act.Quit,
                     'c' => Act.ToggleClouds,
+                    'y' => Act.Answer,
+                    'g' => Act.Next,
+                    's' => Act.Send,
+                    'v' => Act.Read,
+                    '/' => Act.Search,
                     _ => Act.None,
                 }));
                 break;
@@ -294,6 +343,43 @@ internal sealed class DashboardApp
                 _state.ShowAll = !_state.ShowAll;
                 _checked = default;
                 break;
+            case Act.Popup when _state.Popup is { } popup:
+                popup.Click(target.Index);
+                ClosePopup(popup);
+                break;
+            case Act.Answer when _state.Selected is { } selected:
+                if (_state.Asking is { } ask)
+                    _state.Popup = new AnswerPopup(selected.Session.Id, ask, reply => Answer(selected.Session, ask, reply)) { Name = selected.Session.Name };
+                else
+                    Say(selected.Alive && selected.Status is SessionStatus.Attention or SessionStatus.Asking
+                        ? "Only its tab can answer that. Sessions opened with an older cb need reopening first."
+                        : $"'{selected.Session.Name}' isn't asking anything.", error: true);
+                break;
+            case Act.Send when _state.Selected is { } selected:
+                if (TalkCommands.Check(selected.Session) is { } problem)
+                    Say(problem, error: true);
+                else
+                    _state.Popup = new SendPopup(selected.Session.Name, SessionStatus.IsWorking(selected.Status) || SessionStatus.NeedsYou(selected.Status) || selected.Session.Background.Count > 0,
+                        [.. Prompts.List(selected.Session.Id).Select(p => p.Text)], (text, sendNow) => Send(selected.Session, text, sendNow));
+                break;
+            case Act.Read when _state.Selected?.Session is { TranscriptPath: { } transcript } reading:
+                var reader = new ReaderPopup(reading.Name, transcript);
+                reader.Refresh();
+                _state.Popup = reader;
+                break;
+            case Act.Search:
+                var sessions = _sessions ?? [];
+                _state.Popup = new SearchPopup(ConversationSearch.Find, f => SessionCommands.ConversationName(f, sessions), Open);
+                break;
+            case Act.FormWorktree when _state.Form is { } form:
+                (form.Field, form.Worktree) = (NewSessionForm.WorktreeField, !form.Worktree);
+                break;
+            case Act.Next:
+                if (SessionListing.Next(_state.Rows) is { } next)
+                    Open(next);
+                else
+                    Say("Nothing needs you.", error: false);
+                break;
             case Act.ToggleClouds:
                 _state.Clouds = !_state.Clouds;
                 SaveSettings();
@@ -318,6 +404,25 @@ internal sealed class DashboardApp
                 _state.Form = null;
                 break;
         }
+    }
+
+    private void Answer(SessionRecord session, Ask ask, string reply)
+    {
+        var answered = Asks.Answer(session.Id, ask, reply);
+        _asksRead = default;
+        Say(answered ? $"Answered '{session.Name}'." : $"'{session.Name}' had already been answered.", error: !answered);
+    }
+
+    private void Send(SessionRecord session, string text, bool now)
+    {
+        Prompts.Add(session.Id, text, now);
+        Say($"'{session.Name}' gets that {(now ? "in a moment" : "as soon as it's free")}.", error: false);
+    }
+
+    private void Open(Found found)
+    {
+        PrepareWindow();
+        Run(() => SessionCommands.OpenConversation(found.SessionId));
     }
 
     private void Open(SessionRow row)
@@ -361,11 +466,13 @@ internal sealed class DashboardApp
             (form.Error, form.Field) = ("That name's taken", NewSessionForm.NameField);
         else if (!Path.IsPathFullyQualified(folder) || !Directory.Exists(folder))
             (form.Error, form.Field) = ("No such folder", NewSessionForm.FolderField);
+        else if (form.Worktree && Git.Root(folder) is null)
+            (form.Error, form.Field) = ("That folder isn't in a git repository", NewSessionForm.WorktreeField);
         else
         {
             _state.Form = null;
             PrepareWindow();
-            Run(() => SessionCommands.New(new NewOptions(name, new DirectoryInfo(folder), form.Work, null, false, [], ClashAction.Fail, null)));
+            Run(() => SessionCommands.New(new NewOptions(name, new DirectoryInfo(folder), form.Work, null, false, [], ClashAction.Fail, null, form.Worktree)));
         }
     }
 

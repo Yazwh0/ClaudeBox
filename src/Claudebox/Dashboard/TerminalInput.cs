@@ -7,7 +7,8 @@ internal enum MouseAction { Move, Press, Drag, Release, WheelUp, WheelDown }
 internal abstract record InputEvent;
 
 /// <summary>A key: a special one, or None and the character typed.</summary>
-internal sealed record KeyInput(Key Key, char Char = '\0') : InputEvent;
+/// <remarks>Pasted ones are only for typing with: they shouldn't set anything off.</remarks>
+internal sealed record KeyInput(Key Key, char Char = '\0', bool Pasted = false) : InputEvent;
 
 /// <summary>The mouse, in cells from the top left (0, 0).</summary>
 internal sealed record MouseInput(MouseAction Action, int X, int Y) : InputEvent;
@@ -21,6 +22,7 @@ internal sealed record FocusInput(bool Focused) : InputEvent;
 internal sealed class InputParser
 {
     private string _pending = "";
+    private bool _pasting;
 
     public List<InputEvent> Parse(string text)
     {
@@ -34,7 +36,15 @@ internal sealed class InputParser
             if (c != '\e')
             {
                 i++;
-                if (Plain(c) is { } key)
+                if (_pasting)
+                {
+                    // Windows ends lines with either or both.
+                    if (c == '\r' || c == '\n' && (i < 2 || text[i - 2] != '\r'))
+                        events.Add(new KeyInput(Key.None, '\n', Pasted: true));
+                    else if (c == '\t' || !char.IsControl(c))
+                        events.Add(new KeyInput(Key.None, c == '\t' ? ' ' : c, Pasted: true));
+                }
+                else if (Plain(c) is { } key)
                     events.Add(key);
                 continue;
             }
@@ -56,7 +66,10 @@ internal sealed class InputParser
                 _pending = text[i..];
                 break;
             }
-            if (Code(text[(i + 2)..end], text[end]) is { } code)
+            var parameters = text[(i + 2)..end];
+            if (text[end] == '~' && parameters is "200" or "201")
+                _pasting = parameters == "200";
+            else if (Code(parameters, text[end]) is { } code)
                 events.Add(code);
             i = end + 1;
         }

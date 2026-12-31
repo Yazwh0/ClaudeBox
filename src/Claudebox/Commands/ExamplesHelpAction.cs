@@ -16,11 +16,17 @@ internal sealed class ExamplesHelpAction(SynchronousCommandLineAction standardHe
           cb new "Login bug" --work hotfix    colour the tab by work type (from config.json)
           cb new "Spike" --dir C:\src --here  choose the folder; run in this tab
           cb new "API refactor" --replace     if the name is taken, replace it without asking
+          cb new "Spike" --worktree           ... with its own copy of the git repository
           cb ls                               list sessions and their status
           cb ls -s interrupted -d .           ... only interrupted ones in this folder (--json for scripts)
           cb dash                             every session on one screen: click one to switch to it or resume it
           cb dash --window                    ... in a window of its own
           cb switch "API refactor"            go to a session's tab, or resume it if it isn't running
+          cb next                             go to the session that has needed you longest
+          cb answer "API refactor"            see what a session is asking, and approve, refuse or answer it
+          cb send 2 "now run the tests"       give a session its next prompt, once it has finished
+          cb send 2 --list                    ... what's waiting to be sent (--clear to forget it)
+          cb search token expired             find an old conversation by what was said, and open it
           cb info 2                           everything about a session: IDs, transcript, Claude arguments
           cb resume "API refactor"            reopen a session (name, number from ls, or prefix)
           cb restore                          reopen sessions lost to a reboot, crash or closed window

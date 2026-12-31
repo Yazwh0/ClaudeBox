@@ -92,7 +92,7 @@ public class LaunchArgumentTests
     [Fact]
     public void HooksFile_PerToolHooksRunInTheBackground()
     {
-        using var doc = JsonDocument.Parse(HooksFile.Build(["cb.exe"]));
+        using var doc = JsonDocument.Parse(HooksFile.Build(["cb.exe"], "2.1.334.0"));
         var hooks = doc.RootElement.GetProperty("hooks");
         bool IsAsync(string name) => hooks.GetProperty(name)[0].GetProperty("hooks")[0].GetProperty("async").GetBoolean();
 
@@ -276,20 +276,20 @@ public class LaunchArgumentTests
     [Fact]
     public void HooksFile_CallsCbForEachEventWithForwardSlashes()
     {
-        using var doc = JsonDocument.Parse(HooksFile.Build([@"C:\tools\cb.exe"]));
+        using var doc = JsonDocument.Parse(HooksFile.Build([@"C:\tools\cb.exe"], "2.1.358.0"));
         var hooks = doc.RootElement.GetProperty("hooks");
 
         foreach (var name in HooksFile.Events)
         {
             var command = hooks.GetProperty(name)[0].GetProperty("hooks")[0].GetProperty("command").GetString();
-            Assert.Equal($"\"C:/tools/cb.exe\" hook {name}", command);
+            Assert.Equal($"\"C:/tools/cb.exe\" hook {name}{(name == "PermissionRequest" ? " hold" : "")}", command);
         }
     }
 
     [Fact]
     public void HooksFile_DotnetCommand_QuotesEachPart()
     {
-        using var doc = JsonDocument.Parse(HooksFile.Build(["dotnet", @"C:\copy dir\cb.dll"]));
+        using var doc = JsonDocument.Parse(HooksFile.Build(["dotnet", @"C:\copy dir\cb.dll"], null));
         var command = doc.RootElement.GetProperty("hooks").GetProperty("Stop")[0]
             .GetProperty("hooks")[0].GetProperty("command").GetString();
         Assert.Equal("\"dotnet\" \"C:/copy dir/cb.dll\" hook Stop", command);
