@@ -43,14 +43,23 @@ internal sealed class DashboardApp
 
     public static int Run()
     {
+        // The title is how an open dashboard is found, so it mustn't outlast this one.
+        var before = Console.Title;
         TerminalTitle.Set(Title);
-        using var screen = new TerminalScreen();
-        new DashboardApp().Loop(screen);
+        try
+        {
+            using var screen = new TerminalScreen();
+            new DashboardApp().Loop(screen);
+        }
+        finally
+        {
+            TerminalTitle.Set(before is Title or "" ? TerminalTitle.Ended(Title) : before);
+        }
         return 0;
     }
 
-    /// <summary>The dashboard's own tab title, which is also how cb dash --window finds one that's open.</summary>
-    public const string Title = "▓▒░ ClaudeBox";
+    /// <summary>The dashboard's own tab title, which is also how cb dash finds one that's open.</summary>
+    public const string Title = "Claude Dash";
 
     private void Loop(TerminalScreen screen)
     {

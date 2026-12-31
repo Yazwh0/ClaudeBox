@@ -181,6 +181,15 @@ public class LaunchArgumentTests
         Assert.True(profile.GetProperty("hidden").GetBoolean());
     }
 
+    [Theory]
+    [InlineData(false, "0")]
+    [InlineData(true, "new")]
+    public void Dashboard_OpensInANewTabThatRunsIt(bool newWindow, string window)
+    {
+        Assert.Equal(["-w", window, "new-tab", "--title", "Claude Dash", "--profile", "Mine", "-d", @"C:\a\;b", "cb.exe", "dash", "--here"],
+            WindowsTerminal.BuildDashboardArguments("Claude Dash", @"C:\a;b", ["cb.exe"], newWindow, "Mine"));
+    }
+
     [Fact]
     public void StartupProfile_UsesTheFragmentBeforeWindowsTerminalHasReadIt()
     {

@@ -50,9 +50,9 @@ var switchCommand = new Command("switch", "Go to the tab a session is running in
 switchCommand.SetAction(r => SessionCommands.Switch(r.GetValue(sessionArgument)!));
 
 // dash
-var dashWindow = new Option<bool>("--window") { Description = "Open it in a window of its own, or go to it if it's open already" };
-var dashCommand = new Command("dash", "Show every session on one screen, to switch to, resume or start with the mouse or keys") { dashWindow };
-dashCommand.SetAction(r => DashCommand.Run(r.GetValue(dashWindow)));
+var dashWindow = new Option<bool>("--window") { Description = "Open it in a window of its own, to keep beside your sessions" };
+var dashCommand = new Command("dash", "Show every session on one screen, to switch to, resume or start with the mouse or keys") { hereOption, dashWindow };
+dashCommand.SetAction(r => DashCommand.Run(r.GetValue(hereOption), r.GetValue(dashWindow)));
 
 // ls
 var lsAll = new Option<bool>("--all", "-a") { Description = "Include sessions closed more than two weeks ago" };
