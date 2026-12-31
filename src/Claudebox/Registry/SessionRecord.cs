@@ -21,6 +21,10 @@ internal sealed class SessionRecord
     public DateTimeOffset? StatusAt { get; set; }
     /// <summary>Subagents Claude has running.</summary>
     public int Subagents { get; set; }
+    /// <summary>Everything Claude has running in the background, subagents included.</summary>
+    public List<BackgroundTask> Background { get; set; } = [];
+    /// <summary>When the hook that last listed Background ran, so an older one can't overwrite it.</summary>
+    public DateTimeOffset? BackgroundAt { get; set; }
     public int? Pid { get; set; }
     public DateTimeOffset? ProcessStartedAt { get; set; }
     /// <summary>The cb process running the session in its tab, whose console the tab title belongs to.</summary>
@@ -38,6 +42,9 @@ internal sealed class SessionRecord
     /// </summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Other { get; set; }
+
+    /// <summary>For when Claude starts or ends: nothing carries on without it.</summary>
+    public void ClearBackground() => (Subagents, Background, BackgroundAt) = (0, [], DateTimeOffset.Now);
 
     [JsonIgnore]
     public string ShortId => Id[..8];

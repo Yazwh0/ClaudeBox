@@ -65,7 +65,7 @@ Reopens a saved session with its conversation, in its own folder. Refuses if it'
 
 ### `cb dash`
 
-Shows every session on one screen, in this tab, with what Claude is doing in each, how long it's been doing it, the folder and its git branch, and the last thing you typed. It keeps itself up to date. Running sessions come first, and any that need you stand out.
+Shows every session on one screen, in this tab, with what Claude is doing in each, how long it's been doing it, what it has running in the background, the folder and its git branch, and the last thing you and Claude said. It keeps itself up to date. Running sessions come first, and any that need you stand out.
 
 Hover over a session and click it to go to its tab, or to resume it if it isn't running. Or use the keys:
 
@@ -86,7 +86,9 @@ Hover over a session and click it to go to its tab, or to resume it if it isn't 
 
 The columns fit what's in them. Drag the line at the right of a heading to make a column wider or narrower, and double-click it to go back to fitting. Widths are remembered (in `%APPDATA%\claudebox\dashboard.json`).
 
-The animation only plays while the dashboard is in front, and stops after two minutes without a key or the mouse. It doesn't play over Remote Desktop, where it would use a lot of bandwidth.
+The name in the banner changes every ten minutes. It's still ClaudeBox underneath.
+
+The animation only plays while the dashboard is in front, and stops after two minutes without a key or the mouse.
 
 ### `cb switch <session>`
 
@@ -258,7 +260,7 @@ An alias is one word and can't be the name of a `cb` command. Its command is wha
 | `closed` | | You closed the tab |
 | `interrupted` | | Was running when Windows shut down, Claude or the terminal crashed, or its window was closed; `cb restore` brings these back |
 
-cb sets each tab's title instead of Claude, so the tab keeps the session's name rather than Claude's title for the conversation. While Claude has subagents running, their number goes on the end, e.g. `● Name +2`. The hooks that run on every tool call run in the background, so they don't slow Claude down.
+cb sets each tab's title instead of Claude, so the tab keeps the session's name rather than Claude's title for the conversation. While Claude has subagents running, their number goes on the end, e.g. `● Name +2`. `cb ls`, `cb info` and `cb dash` also show what Claude has running in the background, e.g. `2 agents, 1 command`, and `cb info` and the dashboard say what each one is. A session can be `waiting` for you while they carry on. The hooks that run on every tool call run in the background, so they don't slow Claude down.
 
 ## Expiry
 

@@ -117,6 +117,26 @@ internal sealed class Canvas(int width, int height, Rgb back)
         return clean.ToString();
     }
 
+    /// <summary>Text split between words into lines, with an ellipsis if it needs more than there are.</summary>
+    public static List<string> Wrap(string text, int width, int lines)
+    {
+        List<string> wrapped = [];
+        text = string.Join(' ', text.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        while (text.Length > 0 && wrapped.Count < lines && width > 0)
+        {
+            if (text.Length <= width || wrapped.Count == lines - 1)
+            {
+                wrapped.Add(Fit(text, width));
+                break;
+            }
+            // A word longer than the line is split.
+            var end = text.LastIndexOf(' ', width) is var space and > 0 ? space : width;
+            wrapped.Add(text[..end]);
+            text = text[end..].TrimStart();
+        }
+        return wrapped;
+    }
+
     /// <summary>Cut to fit, with an ellipsis if anything was lost; from the start keeps the end, for paths.</summary>
     public static string Fit(string text, int length, bool fromStart = false) =>
         length <= 0 ? ""

@@ -39,6 +39,8 @@ internal sealed class DashboardState
     public Dictionary<string, string?> WorkColours { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>The selected session's last prompt.</summary>
     public string? LastPrompt { get; set; }
+    /// <summary>The last thing Claude said in it.</summary>
+    public string? LastReply { get; set; }
 
     public SessionRow? Selected => Rows.Find(r => r.Session.Id == SelectedId);
 

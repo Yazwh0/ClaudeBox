@@ -238,6 +238,7 @@ internal static class SessionCommands
                 folder = r.Session.Cwd,
                 locked = r.Session.Locked,
                 expires = r.Expiry?.At,
+                background = r.Alive ? r.Session.Background.Select(t => new { type = t.Type, description = t.Description }) : [],
                 conversationGone = r.Expiry is { At: null },
                 lastActive = r.Session.LastActiveAt,
                 sessionId = r.Session.SessionId,
@@ -256,10 +257,11 @@ internal static class SessionCommands
 
         var useColour = !Console.IsOutputRedirected;
         var anyLocked = rows.Any(r => r.Session.Locked);
+        var backgroundWidth = rows.Max(r => Background(r).Length);
         var anyExpire = rows.Any(r => r.Expiry is not null);
         var nameWidth = Math.Max(4, rows.Max(r => r.Session.Name.Length));
         var workWidth = Math.Max(4, rows.Max(r => r.Session.Work?.Length ?? 0));
-        Console.WriteLine($"{"#",3}  {"Name".PadRight(nameWidth)}  {"Work".PadRight(workWidth)}  {"Status",-12}  {"Last active",-11}  {(anyExpire ? "Expires  " : "")}{(anyLocked ? "Locked  " : "")}Folder");
+        Console.WriteLine($"{"#",3}  {"Name".PadRight(nameWidth)}  {"Work".PadRight(workWidth)}  {"Status",-12}  {"Last active",-11}  {(backgroundWidth > 0 ? "Background".PadRight(Math.Max(10, backgroundWidth)) + "  " : "")}{(anyExpire ? "Expires  " : "")}{(anyLocked ? "Locked  " : "")}Folder");
         foreach (var row in rows)
         {
             var (number, s, rowStatus, _) = row;
@@ -268,9 +270,11 @@ internal static class SessionCommands
             if (useColour && s.Colour is { } colour)
                 workText = Colours.Ansi(colour) + workText + Colours.Reset;
 
-            Console.WriteLine($"{number,3}  {s.Name.PadRight(nameWidth)}  {workText}  {rowStatus,-12}  {TimeText.Ago(s.LastActiveAt, now),-11}  {expires}{(anyLocked ? s.Locked ? "locked  " : "        " : "")}{s.Cwd}");
+            Console.WriteLine($"{number,3}  {s.Name.PadRight(nameWidth)}  {workText}  {rowStatus,-12}  {TimeText.Ago(s.LastActiveAt, now),-11}  {(backgroundWidth > 0 ? Background(row).PadRight(Math.Max(10, backgroundWidth)) + "  " : "")}{expires}{(anyLocked ? s.Locked ? "locked  " : "        " : "")}{s.Cwd}");
         }
         return 0;
+
+        static string Background(SessionRow row) => row.Alive ? BackgroundTask.Summary(row.Session) : "";
     }
 
     /// <summary>

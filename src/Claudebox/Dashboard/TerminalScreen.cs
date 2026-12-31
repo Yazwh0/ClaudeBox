@@ -37,9 +37,6 @@ internal sealed class TerminalScreen : IDisposable
     /// <summary>The next event, or null if there isn't one in time.</summary>
     public InputEvent? Read(int milliseconds) => _events.TryTake(out var next, milliseconds) ? next : null;
 
-    /// <summary>True over Remote Desktop, where every change on screen has to be sent.</summary>
-    public static bool IsRemote => GetSystemMetrics(RemoteSession) != 0;
-
     public void Write(string text)
     {
         _stream.Write(Encoding.UTF8.GetBytes(text));
@@ -76,11 +73,6 @@ internal sealed class TerminalScreen : IDisposable
     private const uint VirtualTerminalProcessing = 0x4;
     private const uint ExtendedFlags = 0x80;
     private const uint VirtualTerminalInput = 0x200;
-
-    private const int RemoteSession = 0x1000;
-
-    [DllImport("user32.dll")]
-    private static extern int GetSystemMetrics(int index);
 
     [DllImport("kernel32.dll")]
     private static extern nint GetStdHandle(int handle);
