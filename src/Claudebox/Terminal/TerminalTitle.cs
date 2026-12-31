@@ -22,7 +22,19 @@ internal static class TerminalTitle
     /// <summary>Once Claude has ended but the tab is still open.</summary>
     public static string Ended(string name) => $"✕ {name}";
 
-    private static string? Icon(string status) => status switch
+    /// <summary>True if the title is one cb gives the tab of the session with this name.</summary>
+    internal static bool IsFor(string title, string name)
+    {
+        var hasIcon = title.Length > 2 && title[1] == ' ' && (title[0] == '✕' || SessionStatus.All.Any(s => Icon(s) == title[..1]));
+        return Matches(title) || hasIcon && Matches(title[2..]);
+
+        // Subagents add " +2" to the end.
+        bool Matches(string text) => text.StartsWith(name, StringComparison.Ordinal)
+            && (text.Length == name.Length
+                || text[name.Length..].StartsWith(" +") && int.TryParse(text[(name.Length + 2)..], out _));
+    }
+
+    internal static string? Icon(string status) => status switch
     {
         SessionStatus.Waiting => "○",
         SessionStatus.Idle => "◌",

@@ -20,6 +20,7 @@ To update, run `dotnet tool update -g BitMagic.ClaudeBox.Cli` (see [Updating](#u
 cb                                  start a session here, in a new tab, called "Claude"
 cb new "Login bug" --work hotfix    start a named session with a red tab
 cb ls                               see what you've got
+cb dash                             see it all on one screen, and click to switch
 cb restore                          after a reboot, reopen what was running
 ```
 
@@ -61,6 +62,33 @@ Reopens a saved session with its conversation, in its own folder. Refuses if it'
 | Option | |
 | --- | --- |
 | `--here` | Run in this tab |
+
+### `cb dash`
+
+Shows every session on one screen, in this tab, with what Claude is doing in each, how long it's been doing it, the folder and its git branch, and the last thing you typed. It keeps itself up to date. Running sessions come first, and any that need you stand out.
+
+Hover over a session and click it to go to its tab, or to resume it if it isn't running. Or use the keys:
+
+| Key | |
+| --- | --- |
+| Up, Down (or `K`, `J`), or its number in `cb ls` (1 to 9) | Choose a session |
+| Enter | Go to its tab, or resume it |
+| `N` | Start a new session: pick its name, folder and work type |
+| `R` | Reopen interrupted sessions, like `cb restore` |
+| `D` | Forget a session that isn't running, after asking; its transcript is kept |
+| `L` | Lock the session, or unlock it (see [`cb lock`](#cb-lock-session)); locked ones have a `§` |
+| `A` | Show sessions closed more than two weeks ago too, or stop |
+| `Q` or Esc | Quit |
+
+| Option | |
+| --- | --- |
+| `--window` | Open it in a window of its own, to keep beside your sessions, or go to it if it's already open. Sessions you open from there still go in the window your others are in |
+
+The animation only plays while the dashboard is in front, and stops after two minutes without a key or the mouse.
+
+### `cb switch <session>`
+
+Goes to the tab a session is running in, in any window, or resumes it if it isn't running. cb finds the tab by its title, so it can't find one you've renamed, or a session that's still running outside cb.
 
 ### `cb ls`
 
@@ -115,7 +143,7 @@ Same as `cb set <session> --name <new name>`.
 
 ### `cb rm [<session>]`
 
-Forgets sessions. Claude's transcripts are kept unless you ask otherwise, and running sessions are never removed. Removing several lists them and asks first.
+Forgets sessions. Claude's transcripts are kept unless you ask otherwise, and running and [locked](#cb-lock-session) sessions are never removed. Removing several lists them and asks first.
 
 | Option | |
 | --- | --- |
@@ -124,6 +152,12 @@ Forgets sessions. Claude's transcripts are kept unless you ask otherwise, and ru
 | `-w`, `--work <type>` | Every session of this work type that isn't running; with `--exited` or `--interrupted`, only those ones |
 | `-y`, `--yes` | Don't ask before removing several |
 | `--forget-transcript` | Also delete Claude's transcripts of the conversation, including ones from before a `/clear` |
+
+### `cb lock <session>`
+
+Locks a session, so you can close it and know it'll still be there. Nothing in cb removes a locked session: `cb rm` refuses, `cb rm --exited` and the like leave it out and say so, and `cb new --replace` won't replace it. `cb ls` always lists it, however long ago it was closed. `cb unlock <session>` undoes it. It works on running sessions too.
+
+This protects cb's record of the session, not Claude's conversation (see [Expiry](#expiry)).
 
 ### `cb adopt [<session-id>]`
 
@@ -224,6 +258,14 @@ An alias is one word and can't be the name of a `cb` command. Its command is wha
 
 cb sets each tab's title instead of Claude, so the tab keeps the session's name rather than Claude's title for the conversation. While Claude has subagents running, their number goes on the end, e.g. `● Name +2`. The hooks that run on every tool call run in the background, so they don't slow Claude down.
 
+## Expiry
+
+Claude Code deletes conversations you haven't used for 30 days, and locking a session in cb doesn't stop it. For each session that isn't running, `cb ls`, `cb info` and `cb dash` show how long its conversation has left, e.g. `12d`. `due` means it goes the next time Claude tidies up, and `gone` that it already has, so the session would start afresh. The dashboard shows the last week in amber and the last two days in red.
+
+Using the session starts the countdown again. To keep conversations for longer, set `cleanupPeriodDays` in Claude's own settings (`~/.claude/settings.json`); cb reads it from there, or from the session's folder's settings if they have it. Conversations started or last continued in the Claude desktop app aren't deleted, so they show nothing.
+
+The countdown is worked out from when the transcript last changed, which is cb's understanding of what Claude does rather than something Claude tells it.
+
 ## Config
 
 `%APPDATA%\claudebox\config.json` is created on first run. Change it from the command line with `cb config`, `cb work` and `cb alias`, or edit it by hand (`cb config` rewrites the file, so comments you add are lost). Command-line options override it for a single command.
@@ -273,7 +315,7 @@ Sessions are kept in `%APPDATA%\claudebox\sessions.json`, with the previous save
 dotnet tool update -g BitMagic.ClaudeBox.Cli
 ```
 
-Tabs run a private copy of `cb` (in `%APPDATA%\claudebox\bin`), so you can update while sessions are open; old copies are removed once nothing is using them. A session started with `--here` runs from the installed tool itself, so close those before updating.
+Tabs run a private copy of `cb` (in `%APPDATA%\claudebox\bin`), so you can update while sessions are open; old copies are removed once nothing is using them. A session started with `--here`, or `cb dash` without `--window`, runs from the installed tool itself, so close those before updating.
 
 ## Building from source
 

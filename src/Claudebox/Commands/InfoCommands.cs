@@ -23,6 +23,8 @@ internal static class InfoCommands
         Row("Name", s.Name);
         Row("Number", $"{sessions.IndexOf(s) + 1} (id {s.ShortId})");
         Row("Status", status + (ProcessLiveness.IsAlive(s) ? $" (pid {s.Pid})" : ""));
+        if (s.Locked)
+            Row("Locked", "yes, so cb rm leaves it alone");
         Row("Title", title ?? "-");
         Row("Work", s.Work ?? "none");
         Row("Colour", s.Colour is null ? "none" : useColour ? $"{Colours.Ansi(s.Colour)}■{Colours.Reset} {s.Colour}" : s.Colour);
@@ -32,6 +34,9 @@ internal static class InfoCommands
         if (s.PreviousSessionIds.Count > 0)
             Row("Before /clear", string.Join(", ", s.PreviousSessionIds));
         Row("Transcript", transcriptPath ?? (s.Status == SessionStatus.New ? "none yet (no messages)" : "not found"));
+
+        if (!ProcessLiveness.IsAlive(s) && Retention.For(s) is { } expiry)
+            Row("Expires", expiry.Sentence(now));
 
         // In the order they're passed to claude, so the later ones win.
         List<string> args =

@@ -137,6 +137,22 @@ internal static class WindowsTerminal
             ?? throw new InvalidOperationException("Failed to start Windows Terminal (wt.exe).");
     }
 
+    /// <summary>Opens cb dash in a window of its own, in the folder cb was run from.</summary>
+    public static void OpenDashboard(string title, Config config)
+    {
+        var info = new ProcessStartInfo("wt.exe") { UseShellExecute = false };
+        List<string> args = ["-w", "new", "new-tab", "--title", title];
+        var profiles = AllProfiles();
+        if ((KnownProfile(Configured(config.Profile), profiles) ?? CurrentProfileIn(profiles)) is { } profile)
+            args.AddRange(["--profile", profile]);
+        args.AddRange(["-d", Escape(Environment.CurrentDirectory), .. AppCopy.Command().Select(Escape), "dash"]);
+        foreach (var arg in args)
+            info.ArgumentList.Add(arg);
+
+        using var process = Process.Start(info)
+            ?? throw new InvalidOperationException("Failed to start Windows Terminal (wt.exe).");
+    }
+
     /// <summary>
     /// The session's work type's profile, then the config's (ClaudeBox unless changed), then the
     /// current tab's. One Windows Terminal doesn't have is skipped, so the default does nothing until

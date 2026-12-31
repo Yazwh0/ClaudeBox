@@ -1,0 +1,32 @@
+using Claudebox.Dashboard;
+using Claudebox.Terminal;
+
+namespace Claudebox.Commands;
+
+/// <summary>`cb dash`: every session on one screen, to switch to, resume or start.</summary>
+internal static class DashCommand
+{
+    public static int Run(string version, bool window)
+    {
+        if (!WindowsTerminal.IsHosting)
+            return Fail("cb dash only works in Windows Terminal.");
+
+        if (window)
+        {
+            if (TerminalTabs.All().Find(t => t.Title == DashboardApp.Title) is { } open)
+                return TerminalTabs.Switch(open) ? 0 : Fail("The dashboard's already open, but Windows wouldn't bring it to the front.");
+            WindowsTerminal.OpenDashboard(DashboardApp.Title, Config.Load());
+            return 0;
+        }
+
+        if (Console.IsInputRedirected || Console.IsOutputRedirected)
+            return Fail("cb dash needs a terminal. For scripts, use cb ls --json.");
+        return DashboardApp.Run(version);
+    }
+
+    private static int Fail(string message)
+    {
+        Console.Error.WriteLine(message);
+        return 1;
+    }
+}
