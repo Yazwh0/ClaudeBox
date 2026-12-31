@@ -15,7 +15,8 @@ internal sealed class ClaudeLauncher(SessionStore store, Config config)
 
     public int Run(SessionRecord record)
     {
-        var info = new ProcessStartInfo(ClaudeLocator.Find(config.ClaudePath))
+        var claude = ClaudeLocator.Find(config.ClaudePath);
+        var info = new ProcessStartInfo(claude)
         {
             UseShellExecute = false,
             WorkingDirectory = record.Cwd,
@@ -23,7 +24,7 @@ internal sealed class ClaudeLauncher(SessionStore store, Config config)
         var cbCommand = AppCopy.Command();
         using var pin = AppCopy.Pin(cbCommand);
         var transcriptExists = Transcripts.Find(record.SessionId, record.TranscriptPath) is not null;
-        foreach (var arg in BuildArguments(record, transcriptExists, HooksFile.Write(cbCommand), ConfigArgs(config, record)))
+        foreach (var arg in BuildArguments(record, transcriptExists, HooksFile.Write(cbCommand, claude), ConfigArgs(config, record)))
             info.ArgumentList.Add(arg);
         info.Environment["CLAUDEBOX_ID"] = record.Id;
         // cb's hooks keep the title as the session's name plus a status icon, so Claude mustn't set

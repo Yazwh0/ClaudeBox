@@ -103,7 +103,14 @@ internal static class HookCommand
 
         if (record.StatusAt is { } statusAt && input.At < statusAt)
             return;
-        var status = NewStatus(record.Status, input);
+        var status = NewStatus(record, input);
+        record.Stopped = input switch
+        {
+            { Event: "Stop" or "StopFailure" or "Interrupt" } or { Event: "PostCompact", Trigger: "manual" } => true,
+            { Event: "SessionStart" } when input.Source != "compact" => true,
+            { Event: "UserPromptSubmit" } or { Event: "PreToolUse" or "PostToolUse" or "PostToolUseFailure", AgentId: null } => false,
+            _ => record.Stopped,
+        };
         if (status != record.Status)
         {
             record.Status = status;
@@ -173,26 +180,36 @@ internal static class HookCommand
                     ? GetString(tool, "description") ?? GetString(tool, "command") : null)
             : null;
 
-    private static string NewStatus(string current, HookInput input) => input.Event switch
+    private static string NewStatus(SessionRecord record, HookInput input)
     {
-        "SessionStart" or "Stop" => SessionStatus.Waiting,
-        "UserPromptSubmit" or "PostToolUse" or "PostToolUseFailure" => SessionStatus.Busy,
-        "StopFailure" => SessionStatus.Failed,
-        "PreToolUse" => ToolStatus(input.ToolName),
-        "PermissionRequest" => IsQuestion(input.ToolName) ? SessionStatus.Asking : SessionStatus.Attention,
-        "PreCompact" => SessionStatus.Compacting,
-        // A /compact you typed goes back to waiting for you; one Claude needed carries on working.
-        "PostCompact" => input.Trigger == "manual" ? SessionStatus.Waiting : SessionStatus.Busy,
-        "Notification" => input.NotificationType switch
+        var current = record.Status;
+        return input.Event switch
         {
-            "idle_prompt" when current == SessionStatus.Waiting => SessionStatus.Idle,
-            "elicitation_dialog" or "elicitation_url_dialog" => SessionStatus.Asking,
-            // Older Claude versions don't send a type. Keep a question showing as one.
-            "permission_prompt" or null when current != SessionStatus.Asking => SessionStatus.Attention,
+            // Claude starts the conversation again after compacting, whether or not it's carrying on.
+            "SessionStart" when input.Source == "compact" => current,
+            // Stop doesn't run if you interrupt it.
+            "SessionStart" or "Stop" or "Interrupt" => SessionStatus.Waiting,
+            // A subagent carrying on after Claude has stopped. It can still ask you something.
+            "PreToolUse" or "PostToolUse" or "PostToolUseFailure" when record.Stopped && input.AgentId is not null && !IsQuestion(input.ToolName)
+                => current is SessionStatus.Attention or SessionStatus.Asking ? SessionStatus.Waiting : current,
+            "UserPromptSubmit" or "PostToolUse" or "PostToolUseFailure" => SessionStatus.Busy,
+            "StopFailure" => SessionStatus.Failed,
+            "PreToolUse" => ToolStatus(input.ToolName),
+            "PermissionRequest" => IsQuestion(input.ToolName) ? SessionStatus.Asking : SessionStatus.Attention,
+            "PreCompact" => SessionStatus.Compacting,
+            // A /compact you typed goes back to waiting for you; one Claude needed carries on working.
+            "PostCompact" => input.Trigger == "manual" ? SessionStatus.Waiting : SessionStatus.Busy,
+            "Notification" => input.NotificationType switch
+            {
+                "idle_prompt" when current == SessionStatus.Waiting => SessionStatus.Idle,
+                "elicitation_dialog" or "elicitation_url_dialog" => SessionStatus.Asking,
+                // Older Claude versions don't send a type. Keep a question showing as one.
+                "permission_prompt" or null when current != SessionStatus.Asking => SessionStatus.Attention,
+                _ => current,
+            },
             _ => current,
-        },
-        _ => current,
-    };
+        };
+    }
 
     private static string ToolStatus(string? toolName) => toolName switch
     {

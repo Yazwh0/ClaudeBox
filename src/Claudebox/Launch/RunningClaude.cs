@@ -6,10 +6,13 @@ namespace Claudebox.Launch;
 /// <summary>A Claude Code process that's running now, and the conversation it has open.</summary>
 internal sealed record RunningSession(string SessionId, int Pid, DateTimeOffset StartedAt, string? Cwd, string? Name);
 
+/// <summary>What Claude says it's doing (idle, busy, shell or waiting), what it's waiting for, and since when.</summary>
+internal sealed record ClaudeStatus(string Status, string? WaitingFor, DateTimeOffset At);
+
 /// <summary>
 /// Claude Code writes ~/.claude/sessions/&lt;pid&gt;.json while it runs. That's Claude's internal
 /// file, not a documented one, so anything unexpected is ignored: if it changes, cb just can't
-/// tell which outside sessions are running.
+/// tell which outside sessions are running, and only has its hooks to go on for the others.
 /// </summary>
 internal static class RunningClaude
 {
@@ -33,6 +36,33 @@ internal static class RunningClaude
             }
         }
         return running;
+    }
+
+    /// <summary>What a Claude process says it's doing, or null if it doesn't.</summary>
+    public static ClaudeStatus? StatusOf(int pid, DateTimeOffset startedAt)
+    {
+        try
+        {
+            var path = Path.Combine(AppPaths.ClaudeSessions, $"{pid}.json");
+            return File.Exists(path) ? ParseStatus(File.ReadAllText(path), startedAt) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Being written as we read it. There's always the next time.
+            return null;
+        }
+    }
+
+    internal static ClaudeStatus? ParseStatus(string json, DateTimeOffset startedAt)
+    {
+        // A file left by a crash can have the same pid.
+        if (Parse(json) is not { } file || file.ProcStart is { } procStart && Math.Abs((startedAt - procStart).TotalSeconds) >= 1)
+            return null;
+        using var doc = JsonDocument.Parse(json);
+        return String(doc.RootElement, "status") is { } status
+            && doc.RootElement.TryGetProperty("statusUpdatedAt", out var at) && at.ValueKind == JsonValueKind.Number && at.TryGetInt64(out var time)
+            ? new ClaudeStatus(status, String(doc.RootElement, "waitingFor"), DateTimeOffset.FromUnixTimeMilliseconds(time))
+            : null;
     }
 
     /// <summary>The session in the file, and the process start time it recorded (a FILETIME), if any.</summary>
