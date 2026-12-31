@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Claudebox.Registry;
@@ -25,9 +26,18 @@ internal sealed class SessionRecord
     /// <summary>The cb process running the session in its tab, whose console the tab title belongs to.</summary>
     public int? ConsolePid { get; set; }
     public bool Open { get; set; }
+    /// <summary>Kept safe from cb rm and anything else that removes sessions, until it's unlocked.</summary>
+    public bool Locked { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
     public DateTimeOffset LastActiveAt { get; set; } = DateTimeOffset.Now;
     public DateTimeOffset? ClosedAt { get; set; }
+
+    /// <summary>
+    /// Anything a newer cb has added. Open sessions keep running the cb they were started with, and
+    /// without this its hooks would drop those settings each time they save.
+    /// </summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Other { get; set; }
 
     [JsonIgnore]
     public string ShortId => Id[..8];

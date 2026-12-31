@@ -1,0 +1,142 @@
+using Claudebox.Registry;
+
+namespace Claudebox.Dashboard;
+
+/// <summary>What a click does.</summary>
+internal enum Act { None, Open, New, Restore, Remove, Lock, ToggleAll, Quit, Yes, No, FormField, FormWork, FormFolder, FormStart, FormCancel }
+
+/// <summary>Something under the mouse: what it does, and which session, field or choice it's for.</summary>
+internal readonly record struct Target(Act Act, string? Id = null, int Index = 0);
+
+internal readonly record struct Hit(int X, int Y, int Width, int Height, Target Target)
+{
+    public bool Contains(int x, int y) => x >= X && x < X + Width && y >= Y && y < Y + Height;
+}
+
+/// <summary>Everything the dashboard draws from.</summary>
+internal sealed class DashboardState
+{
+    /// <summary>Running sessions first, then the rest, each in cb ls order so rows don't move about under the mouse.</summary>
+    public List<SessionRow> Rows { get; private set; } = [];
+    public string? SelectedId { get; private set; }
+    public int Scroll { get; set; }
+    public bool ShowAll { get; set; }
+    public Target Hover { get; set; }
+    public DateTimeOffset Now { get; set; } = DateTimeOffset.Now;
+    /// <summary>Goes up as the animation plays.</summary>
+    public int Frame { get; set; }
+    public bool Animating { get; set; }
+    public string Version { get; init; } = "";
+    public string? Message { get; set; }
+    public bool MessageIsError { get; set; }
+    /// <summary>The session you've been asked about removing.</summary>
+    public SessionRow? Removing { get; set; }
+    public NewSessionForm? Form { get; set; }
+    public Dictionary<string, string?> Branches { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string?> WorkColours { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The selected session's last prompt.</summary>
+    public string? LastPrompt { get; set; }
+
+    public SessionRow? Selected => Rows.Find(r => r.Session.Id == SelectedId);
+
+    /// <summary>Takes a fresh list, keeping the selection, or the row it was on if that session has gone.</summary>
+    public void SetRows(IEnumerable<SessionRow> rows)
+    {
+        var index = Rows.FindIndex(r => r.Session.Id == SelectedId);
+        Rows = rows.OrderBy(r => !r.Alive).ThenBy(r => r.Number).ToList();
+        if (Selected is null)
+            SelectedId = Rows.Count == 0 ? null : Rows[Math.Clamp(index, 0, Rows.Count - 1)].Session.Id;
+    }
+
+    public void Select(string id) => SelectedId = id;
+
+    public void Move(int by)
+    {
+        if (Rows.Count == 0)
+            return;
+        var index = Rows.FindIndex(r => r.Session.Id == SelectedId);
+        SelectedId = Rows[Math.Clamp(index + by, 0, Rows.Count - 1)].Session.Id;
+    }
+
+    /// <summary>Statuses where Claude has stopped and can't go on without you.</summary>
+    public static bool NeedsYou(string status) =>
+        status is SessionStatus.Attention or SessionStatus.Asking or SessionStatus.Failed;
+
+    public static bool IsWorking(string status) =>
+        status is SessionStatus.Busy or SessionStatus.Command or SessionStatus.Editing or SessionStatus.Compacting;
+}
+
+/// <summary>A line of text being typed.</summary>
+internal sealed class TextField(string text = "")
+{
+    public string Text { get; private set; } = text;
+    public int Cursor { get; private set; } = text.Length;
+
+    public void Set(string value) => (Text, Cursor) = (value, value.Length);
+
+    public void Handle(KeyInput key)
+    {
+        switch (key.Key)
+        {
+            case Key.None:
+                Text = Text.Insert(Cursor++, key.Char.ToString());
+                break;
+            case Key.Backspace when Cursor > 0:
+                Text = Text.Remove(--Cursor, 1);
+                break;
+            case Key.Delete when Cursor < Text.Length:
+                Text = Text.Remove(Cursor, 1);
+                break;
+            case Key.Left when Cursor > 0:
+                Cursor--;
+                break;
+            case Key.Right when Cursor < Text.Length:
+                Cursor++;
+                break;
+            case Key.Home:
+                Cursor = 0;
+                break;
+            case Key.End:
+                Cursor = Text.Length;
+                break;
+        }
+    }
+}
+
+/// <summary>The new session box: a name, a folder and a work type.</summary>
+internal sealed class NewSessionForm(string name, string folder, IReadOnlyList<string> works, string? work, IReadOnlyList<string> folders)
+{
+    public const int NameField = 0, FolderField = 1, WorkField = 2, FieldCount = 3;
+
+    public TextField Name { get; } = new(name);
+    public TextField Folder { get; } = new(folder);
+    public IReadOnlyList<string> Works { get; } = works;
+    /// <summary>Folders other sessions use, to pick from.</summary>
+    public IReadOnlyList<string> Folders { get; } = folders;
+    public int WorkIndex { get; set; } = Math.Max(0, works.ToList().FindIndex(w => w.Equals(work, StringComparison.OrdinalIgnoreCase)));
+    public int Field { get; set; }
+    public string? Error { get; set; }
+
+    public string? Work => Works.Count == 0 ? null : Works[WorkIndex];
+
+    public void Handle(KeyInput key)
+    {
+        Error = null;
+        switch (key.Key)
+        {
+            case Key.Tab or Key.Down:
+                Field = (Field + 1) % FieldCount;
+                break;
+            case Key.BackTab or Key.Up:
+                Field = (Field + FieldCount - 1) % FieldCount;
+                break;
+            case Key.Left or Key.Right when Field == WorkField && Works.Count > 0:
+                WorkIndex = (WorkIndex + (key.Key == Key.Right ? 1 : Works.Count - 1)) % Works.Count;
+                break;
+            default:
+                if (Field != WorkField)
+                    (Field == NameField ? Name : Folder).Handle(key);
+                break;
+        }
+    }
+}

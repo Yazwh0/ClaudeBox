@@ -7,7 +7,7 @@ internal static class SessionFilter
         work is null || string.Equals(record.Work, work, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Never a running session. With exitedOnly, only ones deliberately ended: interrupted ones, and
+    /// Locked sessions count, so cb rm can say it kept them. Never a running session. With exitedOnly, only ones deliberately ended: interrupted ones, and
     /// ones closed with their whole window, stay restorable. With interruptedOnly, only those. Both
     /// together are the same as neither.
     /// </summary>

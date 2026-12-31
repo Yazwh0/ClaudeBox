@@ -18,6 +18,9 @@ internal sealed class ExamplesHelpAction(SynchronousCommandLineAction standardHe
           cb new "API refactor" --replace     if the name is taken, replace it without asking
           cb ls                               list sessions and their status
           cb ls -s interrupted -d .           ... only interrupted ones in this folder (--json for scripts)
+          cb dash                             every session on one screen: click one to switch to it or resume it
+          cb dash --window                    ... in a window of its own
+          cb switch "API refactor"            go to a session's tab, or resume it if it isn't running
           cb info 2                           everything about a session: IDs, transcript, Claude arguments
           cb resume "API refactor"            reopen a session (name, number from ls, or prefix)
           cb restore                          reopen sessions lost to a reboot, crash or closed window
@@ -29,6 +32,7 @@ internal sealed class ExamplesHelpAction(SynchronousCommandLineAction standardHe
           cb rm --interrupted                 forget every interrupted session, e.g. from a closed window
           cb rm --work hotfix                 forget every hotfix session that isn't running
           cb rm --exited -y                   ... without asking first
+          cb lock "API refactor"              keep a session safe from cb rm (cb unlock to undo)
           cb adopt                            add a Claude session started outside cb (pick from this folder)
           cb adopt 56b8da2c                   ... or one by Claude's session ID (or its start), from any folder
           cb adopt --running                  add every Claude session that's open now, leaving them open

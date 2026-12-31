@@ -45,6 +45,14 @@ newCommand.SetAction(r =>
 var resumeCommand = new Command("resume", "Resume a saved session") { sessionArgument, hereOption };
 resumeCommand.SetAction(r => SessionCommands.Resume(r.GetValue(sessionArgument)!, r.GetValue(hereOption)));
 
+// switch
+var switchCommand = new Command("switch", "Go to the tab a session is running in, or resume it if it isn't running") { sessionArgument };
+switchCommand.SetAction(r => SessionCommands.Switch(r.GetValue(sessionArgument)!));
+
+// dash
+var dashWindow = new Option<bool>("--window") { Description = "Open it in a window of its own, or go to it if it's open already" };
+var dashCommand = new Command("dash", "Show every session on one screen, to switch to, resume or start with the mouse or keys") { dashWindow };
+
 // ls
 var lsAll = new Option<bool>("--all", "-a") { Description = "Include sessions closed more than two weeks ago" };
 var lsWork = new Option<string?>("--work", "-w") { Description = "Only sessions of this work type" };
@@ -109,6 +117,12 @@ var rmCommand = new Command("rm", "Remove a session from cb") { rmSession, rmExi
 rmCommand.SetAction(r => SessionCommands.Remove(
     r.GetValue(rmSession), r.GetValue(rmExited), r.GetValue(rmInterrupted), r.GetValue(rmWork), r.GetValue(rmYes),
     r.GetValue(rmForget)));
+
+// lock, unlock
+var lockCommand = new Command("lock", "Keep a session safe from cb rm, so you can close it and come back to it") { sessionArgument };
+lockCommand.SetAction(r => SessionCommands.Lock(r.GetValue(sessionArgument)!, locked: true));
+var unlockCommand = new Command("unlock", "Let cb rm remove a locked session again") { sessionArgument };
+unlockCommand.SetAction(r => SessionCommands.Lock(r.GetValue(sessionArgument)!, locked: false));
 
 // adopt
 var adoptSession = new Argument<string?>("session-id")
@@ -199,11 +213,12 @@ hookCommand.SetAction(r => HookCommand.Handle(r.GetValue(hookEvent)!));
 // The informational version ends in +<commit hash>, which is noise in the help.
 var version = typeof(Program).Assembly
     .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0];
+dashCommand.SetAction(r => DashCommand.Run(version ?? "", r.GetValue(dashWindow)));
 
 var root = new RootCommand($"BitMagic ClaudeBox {version}: named, restorable Claude Code sessions. On its own, cb starts a session in this folder.")
 {
     hereOption,
-    newCommand, resumeCommand, lsCommand, infoCommand, restoreCommand, setCommand, renameCommand, rmCommand, adoptCommand,
+    dashCommand, newCommand, resumeCommand, switchCommand, lsCommand, infoCommand, restoreCommand, setCommand, renameCommand, rmCommand, lockCommand, unlockCommand, adoptCommand,
     doctorCommand,
     startupCommand, configCommand, workCommand, aliasCommand, runCommand, hookCommand,
 };

@@ -62,6 +62,13 @@ internal static class SessionCommands
                 Console.WriteLine($"'{existing.Name}' is already running. Pick another option.");
                 continue;
             }
+            if (existing.Locked && choice is ClashAction.Replace)
+            {
+                if (action != ClashAction.Ask)
+                    return Fail(LockedMessage(existing));
+                Console.WriteLine($"'{existing.Name}' is locked, so it can't be deleted. Pick another option.");
+                continue;
+            }
 
             switch (choice)
             {
@@ -70,7 +77,7 @@ internal static class SessionCommands
                 case ClashAction.Resume:
                     return Launch(store, config, existing, options.Here);
                 case ClashAction.Replace:
-                    store.Update(f => f.Sessions.RemoveAll(s => s.Id == existing.Id));
+                    store.Update(f => f.Sessions.RemoveAll(s => s.Id == existing.Id && !s.Locked));
                     break;
                 case ClashAction.Rename:
                     var suggestion = NameClash.NextFreeName(name, pattern, sessions.Select(s => s.Name));
@@ -112,6 +119,21 @@ internal static class SessionCommands
             return Fail($"'{record.Name}' is already running (pid {record.Pid}).");
 
         return Launch(store, Config.Load(), record, here);
+    }
+
+    /// <summary>Goes to the tab a session is running in, or resumes it in a new one if it isn't running.</summary>
+    public static int Switch(string query)
+    {
+        var record = SessionResolver.Resolve(SessionStore.Default.ReadAll(), query);
+        if (!ProcessLiveness.IsAlive(record))
+            return Resume(query, here: false);
+
+        if (TerminalTabs.Find(TerminalTabs.All(), record.Name) is not { } tab)
+            return Fail($"'{record.Name}' is running (pid {record.Pid}), but cb can't find its tab. " +
+                        "It may have been started outside cb, or its tab renamed.");
+        if (!TerminalTabs.Switch(tab))
+            return Fail($"Windows wouldn't bring '{record.Name}' to the front.");
+        return 0;
     }
 
     /// <summary>Internal: the command a new Windows Terminal tab runs.</summary>
@@ -168,9 +190,10 @@ internal static class SessionCommands
                     break;
                 case MissingAction.Remove:
                     var ids = missing.Select(s => s.Id).ToHashSet();
-                    SessionStore.Default.Update(f => f.Sessions.RemoveAll(s => ids.Contains(s.Id)));
+                    var removed = SessionStore.Default.Update(f => f.Sessions.RemoveAll(s => ids.Contains(s.Id) && !s.Locked));
                     toRestore.RemoveAll(missing.Contains);
-                    Console.WriteLine($"Removed {missing.Count} session{(missing.Count == 1 ? "" : "s")} without a transcript.");
+                    Console.WriteLine($"Removed {removed} session{(removed == 1 ? "" : "s")} without a transcript.");
+                    SayKept(missing.Where(s => s.Locked));
                     break;
             }
 
@@ -196,12 +219,9 @@ internal static class SessionCommands
             return Fail($"Unknown status '{status}'. Use one of {string.Join(", ", SessionStatus.All)}.");
 
         var sessions = SessionStore.Default.ReadAll();
-        var closedTogether = RestorePlanner.ClosedTogether(sessions);
         var now = DateTimeOffset.Now;
-        var rows = sessions
-            .Select((s, i) => (Number: i + 1, Session: s, Status: ProcessLiveness.EffectiveStatus(s, closedTogether.Contains(s.Id))))
-            .Where(r => (all || status is not null || !(r.Status is SessionStatus.Exited or SessionStatus.Closed && r.Session.LastActiveAt < now.AddDays(-14)))
-                     && SessionFilter.MatchesWork(r.Session, work)
+        var rows = SessionListing.Rows(sessions, all || status is not null, now)
+            .Where(r => SessionFilter.MatchesWork(r.Session, work)
                      && (status is null || r.Status.Equals(status, StringComparison.OrdinalIgnoreCase))
                      && (dir is null || SessionFilter.IsUnder(r.Session, dir.FullName)))
             .ToList();
@@ -216,6 +236,9 @@ internal static class SessionCommands
                 work = r.Session.Work,
                 colour = r.Session.Colour,
                 folder = r.Session.Cwd,
+                locked = r.Session.Locked,
+                expires = r.Expiry?.At,
+                conversationGone = r.Expiry is { At: null },
                 lastActive = r.Session.LastActiveAt,
                 sessionId = r.Session.SessionId,
                 id = r.Session.Id,
@@ -232,16 +255,20 @@ internal static class SessionCommands
         }
 
         var useColour = !Console.IsOutputRedirected;
+        var anyLocked = rows.Any(r => r.Session.Locked);
+        var anyExpire = rows.Any(r => r.Expiry is not null);
         var nameWidth = Math.Max(4, rows.Max(r => r.Session.Name.Length));
         var workWidth = Math.Max(4, rows.Max(r => r.Session.Work?.Length ?? 0));
-        Console.WriteLine($"{"#",3}  {"Name".PadRight(nameWidth)}  {"Work".PadRight(workWidth)}  {"Status",-12}  {"Last active",-11}  Folder");
-        foreach (var (number, s, rowStatus) in rows)
+        Console.WriteLine($"{"#",3}  {"Name".PadRight(nameWidth)}  {"Work".PadRight(workWidth)}  {"Status",-12}  {"Last active",-11}  {(anyExpire ? "Expires  " : "")}{(anyLocked ? "Locked  " : "")}Folder");
+        foreach (var row in rows)
         {
+            var (number, s, rowStatus, _) = row;
+            var expires = anyExpire ? $"{row.Expiry?.Text(now) ?? "",-7}  " : "";
             var workText = (s.Work ?? "").PadRight(workWidth);
             if (useColour && s.Colour is { } colour)
                 workText = Colours.Ansi(colour) + workText + Colours.Reset;
 
-            Console.WriteLine($"{number,3}  {s.Name.PadRight(nameWidth)}  {workText}  {rowStatus,-12}  {TimeText.Ago(s.LastActiveAt, now),-11}  {s.Cwd}");
+            Console.WriteLine($"{number,3}  {s.Name.PadRight(nameWidth)}  {workText}  {rowStatus,-12}  {TimeText.Ago(s.LastActiveAt, now),-11}  {expires}{(anyLocked ? s.Locked ? "locked  " : "        " : "")}{s.Cwd}");
         }
         return 0;
     }
@@ -426,10 +453,14 @@ internal static class SessionCommands
     public static int Quick(bool here)
     {
         var config = Config.Load();
-        var folder = new DirectoryInfo(Environment.CurrentDirectory).Name.TrimEnd('\\', ':');
-        var name = config.DefaultName.Replace("{folder}", folder.Length > 0 ? folder : "session");
+        return New(new NewOptions(DefaultName(config, Environment.CurrentDirectory), null, null, null, here, [], ClashAction.Rename, null));
+    }
 
-        return New(new NewOptions(name, null, null, null, here, [], ClashAction.Rename, null));
+    /// <summary>The config's name for a session you don't name, before any number to make it free.</summary>
+    internal static string DefaultName(Config config, string path)
+    {
+        var folder = new DirectoryInfo(path).Name.TrimEnd('\\', ':');
+        return config.DefaultName.Replace("{folder}", folder.Length > 0 ? folder : "session");
     }
 
     public static int Set(string query, SessionChanges changes)
@@ -489,10 +520,14 @@ internal static class SessionCommands
         if (bulk)
         {
             var closedTogether = RestorePlanner.ClosedTogether(sessions);
-            targets = sessions.Where(s => SessionFilter.IsRemovable(s, ProcessLiveness.IsAlive(s), exited, work,
+            var matches = sessions.Where(s => SessionFilter.IsRemovable(s, ProcessLiveness.IsAlive(s), exited, work,
                 closedTogether.Contains(s.Id), interrupted)).ToList();
+            targets = matches.Where(s => !s.Locked).ToList();
+            SayKept(matches.Where(s => s.Locked));
             if (targets.Count == 0)
             {
+                if (matches.Count > 0)
+                    return 0;
                 Console.WriteLine(work is not null ? $"No '{work}' sessions to remove."
                     : exited && interrupted ? "No exited or interrupted sessions."
                     : interrupted ? "No interrupted sessions."
@@ -517,15 +552,19 @@ internal static class SessionCommands
             var record = SessionResolver.Resolve(sessions, query!);
             if (ProcessLiveness.IsAlive(record))
                 return Fail($"'{record.Name}' is running. Exit it first.");
+            if (record.Locked)
+                return Fail(LockedMessage(record));
             targets = [record];
         }
 
         var ids = targets.Select(s => s.Id).ToHashSet();
         var remaining = store.Update(f =>
         {
-            f.Sessions.RemoveAll(s => ids.Contains(s.Id));
+            // Checked again in case one was locked while you were being asked.
+            f.Sessions.RemoveAll(s => ids.Contains(s.Id) && !s.Locked);
             return f.Sessions;
         });
+        targets.RemoveAll(t => remaining.Exists(s => s.Id == t.Id));
 
         var deleted = 0;
         if (forgetTranscript)
@@ -547,6 +586,34 @@ internal static class SessionCommands
             ? $"Removed {what} and deleted {deleted} transcript{(deleted == 1 ? "" : "s")}."
             : $"Removed {what}. Claude's transcripts are kept.");
         return 0;
+    }
+
+    /// <summary>Locks a session so nothing in cb removes it, or unlocks it.</summary>
+    public static int Lock(string query, bool locked)
+    {
+        var store = SessionStore.Default;
+        var record = SessionResolver.Resolve(store.ReadAll(), query);
+        var found = store.Update(f =>
+        {
+            if (f.Sessions.Find(s => s.Id == record.Id) is not { } current)
+                return false;
+            current.Locked = locked;
+            return true;
+        });
+        if (!found)
+            return Fail("That session has just been removed.");
+        Console.WriteLine(locked ? $"Locked '{record.Name}'. cb rm will leave it alone." : $"Unlocked '{record.Name}'.");
+        return 0;
+    }
+
+    private static string LockedMessage(SessionRecord record) =>
+        $"'{record.Name}' is locked. Use cb unlock \"{record.Name}\" first.";
+
+    private static void SayKept(IEnumerable<SessionRecord> locked)
+    {
+        var names = locked.Select(s => s.Name).ToList();
+        if (names.Count > 0)
+            Console.WriteLine($"Kept {names.Count} locked: {string.Join(", ", names)}.");
     }
 
     private static MissingAction? AskAboutMissing(int count)
