@@ -17,7 +17,7 @@ internal sealed class DashboardApp
     private const int FrameTime = 100, IdleTime = 500;
 
     private readonly SessionStore _store = SessionStore.Default;
-    private readonly DashboardState _state;
+    private readonly DashboardState _state = new() { Widths = Grid.Load(AppPaths.Dashboard) };
     private List<SessionRecord>? _sessions;
     private List<Hit> _hits = [];
     private bool _focused = true;
@@ -29,14 +29,15 @@ internal sealed class DashboardApp
     private DateTime _checked;
     private DateTime _transcriptWritten;
     private string? _detailsFor;
+    /// <summary>The column being dragged, and where the mouse and its width were when that began.</summary>
+    private (Column Column, int X, int Width)? _drag;
+    private (Column Column, DateTime At) _lastEdge;
 
-    private DashboardApp(string version) => _state = new DashboardState { Version = version };
-
-    public static int Run(string version)
+    public static int Run()
     {
         TerminalTitle.Set(Title);
         using var screen = new TerminalScreen();
-        new DashboardApp(version).Loop(screen);
+        new DashboardApp().Loop(screen);
         return 0;
     }
 
@@ -50,7 +51,7 @@ internal sealed class DashboardApp
         while (!_quit)
         {
             var now = DateTime.UtcNow;
-            var animating = _state.Animating = _focused && now - _lastInput < AnimateFor;
+            var animating = _state.Animating = _focused && !TerminalScreen.IsRemote && now - _lastInput < AnimateFor;
             if (now >= nextFrame)
             {
                 nextFrame = now.AddMilliseconds(animating ? FrameTime : IdleTime);
@@ -73,7 +74,7 @@ internal sealed class DashboardApp
             {
                 Handle(input);
                 // A click is judged by what's on screen, so draw again before handling anything after one.
-                if (input is not MouseInput { Action: MouseAction.Move })
+                if (input is not MouseInput { Action: MouseAction.Move or MouseAction.Drag })
                     break;
             }
         }
@@ -133,6 +134,16 @@ internal sealed class DashboardApp
         _lastInput = DateTime.UtcNow;
         switch (input)
         {
+            case MouseInput mouse when _drag is { } drag:
+                if (mouse.Action == MouseAction.Drag)
+                {
+                    _state.Widths[drag.Column] = Math.Clamp(drag.Width + mouse.X - drag.X, Grid.MinWidth, Grid.MaxWidth);
+                    return;
+                }
+                // Let go, or it was let go outside the window and the mouse has come back.
+                _drag = null;
+                Grid.Save(AppPaths.Dashboard, _state.Widths);
+                break;
             case MouseInput mouse:
                 var target = _hits.LastOrDefault(h => h.Contains(mouse.X, mouse.Y)).Target;
                 _state.Hover = target;
@@ -144,7 +155,9 @@ internal sealed class DashboardApp
                 }
                 if (target is { Act: Act.Open, Id: { } id } && _state.Removing is null)
                     _state.Select(id);
-                if (mouse.Action == MouseAction.Press)
+                if (mouse.Action == MouseAction.Press && target.Act == Act.Resize)
+                    Grab((Column)target.Index, mouse.X);
+                else if (mouse.Action == MouseAction.Press)
                     Do(target);
                 break;
             case KeyInput { Key: Key.CtrlC }:
@@ -166,6 +179,23 @@ internal sealed class DashboardApp
                 break;
         }
     }
+
+    /// <summary>Starts dragging a column's edge, or with a second click puts it back to fitting what's in it.</summary>
+    private void Grab(Column column, int x)
+    {
+        var now = DateTime.UtcNow;
+        if (_lastEdge.Column == column && now - _lastEdge.At < DoubleClick)
+        {
+            _lastEdge = default;
+            if (_state.Widths.Remove(column))
+                Grid.Save(AppPaths.Dashboard, _state.Widths);
+            return;
+        }
+        _lastEdge = (column, now);
+        _drag = (column, x, _state.Slots.Find(s => s.Column == column).Width);
+    }
+
+    private static readonly TimeSpan DoubleClick = TimeSpan.FromMilliseconds(500);
 
     private void HandleKey(KeyInput key)
     {

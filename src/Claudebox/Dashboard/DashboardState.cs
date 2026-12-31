@@ -3,7 +3,7 @@ using Claudebox.Registry;
 namespace Claudebox.Dashboard;
 
 /// <summary>What a click does.</summary>
-internal enum Act { None, Open, New, Restore, Remove, Lock, ToggleAll, Quit, Yes, No, FormField, FormWork, FormFolder, FormStart, FormCancel }
+internal enum Act { None, Open, New, Restore, Remove, Lock, ToggleAll, Quit, Yes, No, FormField, FormWork, FormFolder, FormStart, FormCancel, Resize }
 
 /// <summary>Something under the mouse: what it does, and which session, field or choice it's for.</summary>
 internal readonly record struct Target(Act Act, string? Id = null, int Index = 0);
@@ -25,8 +25,11 @@ internal sealed class DashboardState
     public DateTimeOffset Now { get; set; } = DateTimeOffset.Now;
     /// <summary>Goes up as the animation plays.</summary>
     public int Frame { get; set; }
+    /// <summary>Widths you've dragged columns to; the rest fit what's in them.</summary>
+    public Dictionary<Column, int> Widths { get; init; } = [];
+    /// <summary>The columns as last drawn.</summary>
+    public List<Slot> Slots { get; set; } = [];
     public bool Animating { get; set; }
-    public string Version { get; init; } = "";
     public string? Message { get; set; }
     public bool MessageIsError { get; set; }
     /// <summary>The session you've been asked about removing.</summary>

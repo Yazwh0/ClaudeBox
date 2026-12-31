@@ -6,7 +6,7 @@ namespace Claudebox.Commands;
 /// <summary>`cb dash`: every session on one screen, to switch to, resume or start.</summary>
 internal static class DashCommand
 {
-    public static int Run(string version, bool window)
+    public static int Run(bool window)
     {
         if (!WindowsTerminal.IsHosting)
             return Fail("cb dash only works in Windows Terminal.");
@@ -21,7 +21,7 @@ internal static class DashCommand
 
         if (Console.IsInputRedirected || Console.IsOutputRedirected)
             return Fail("cb dash needs a terminal. For scripts, use cb ls --json.");
-        return DashboardApp.Run(version);
+        return DashboardApp.Run();
     }
 
     private static int Fail(string message)

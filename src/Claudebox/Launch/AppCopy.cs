@@ -68,16 +68,42 @@ internal static class AppCopy
         var temp = $"{target}.{Environment.ProcessId}.tmp";
         CopyDirectory(source, temp);
         File.WriteAllText(Path.Combine(temp, CompleteFile), version);
-        try
+        return MoveIntoPlace(temp, target, RenameTime);
+    }
+
+    private static readonly TimeSpan RenameTime = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// Renames a finished copy and returns where it ended up. Windows won't rename a folder while
+    /// anything has a file in it open, and virus scanners open new files to check them, so this keeps
+    /// trying for a while. If it never can, the copy works just as well under its temporary name.
+    /// </summary>
+    internal static string MoveIntoPlace(string temp, string target, TimeSpan patience)
+    {
+        var deadline = DateTime.UtcNow + patience;
+        while (true)
         {
-            Directory.Move(temp, target);
+            try
+            {
+                Directory.Move(temp, target);
+                return target;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (File.Exists(Path.Combine(target, CompleteFile)))
+                {
+                    // Another cb made the same copy first.
+                    TryDelete(temp);
+                    return target;
+                }
+                if (DateTime.UtcNow >= deadline)
+                {
+                    Log.Write($"Couldn't rename {temp}, so using it as it is: {e.Message}");
+                    return temp;
+                }
+                Thread.Sleep(100);
+            }
         }
-        catch (IOException) when (File.Exists(Path.Combine(target, CompleteFile)))
-        {
-            // Another cb made the same copy first.
-            TryDelete(temp);
-        }
-        return target;
     }
 
     /// <summary>

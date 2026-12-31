@@ -7,7 +7,7 @@ namespace Claudebox.Dashboard;
 /// <summary>Draws the dashboard, in the style of a 1990s demo scene .nfo, and says what can be clicked where.</summary>
 internal static class DashboardView
 {
-    private const int MaxWidth = 120, MinWidth = 44, MinHeight = 10;
+    private const int MinWidth = 44, MinHeight = 10;
 
     public static List<Hit> Draw(Canvas canvas, DashboardState state)
     {
@@ -18,12 +18,13 @@ internal static class DashboardView
             return hits;
         }
 
-        var width = Math.Min(MaxWidth, canvas.Width - 2);
+        var width = canvas.Width - 2;
         var left = (canvas.Width - width) / 2;
 
         var top = Header(canvas, state, left, width);
         var bottom = canvas.Height - 1;
-        Scroller(canvas, state, left, width, bottom);
+        if (state.Message is { } message)
+            canvas.Text(left, bottom, Canvas.Fit(Canvas.Clean(message), width), state.MessageIsError ? Theme.Error : Theme.Good);
         bottom -= 2;
         Buttons(canvas, state, hits, left, width, bottom);
 
@@ -138,35 +139,25 @@ internal static class DashboardView
             return;
         }
 
-        var nameWidth = Math.Clamp(state.Rows.Max(r => r.Session.Name.Length + Extras(r)), 4, Math.Max(12, width / 4));
-        var workWidth = Math.Clamp(state.Rows.Max(r => r.Session.Work?.Length ?? 0), 4, 12);
-        var branchWidth = width < 84 ? 0 : Math.Min(22, state.Rows.Max(r => state.Branches.GetValueOrDefault(r.Session.Cwd)?.Length ?? 0));
-        if (branchWidth > 0)
-            branchWidth = Math.Max(6, branchWidth);
-        // Column starts, each two on from the end of the last.
-        var name = left + 9;
-        var work = name + nameWidth + 2;
-        var status = work + workWidth + 2;
-        var since = status + 13;
-        var expires = since + 10;
-        var expiresWidth = width >= 70 && state.Rows.Any(r => r.Expiry is not null) ? 9 : 0;
-        var branch = expires + expiresWidth;
-        var folder = branch + (branchWidth > 0 ? branchWidth + 2 : 0);
-        var folderWidth = left + width - 4 - folder;
+        List<(Column, int)> columns =
+        [
+            (Column.Name, Widest(r => Canvas.Clean(r.Session.Name).Length + Extras(r))),
+            (Column.Work, Widest(r => r.Session.Work?.Length ?? 0)),
+            (Column.Status, Math.Max(7, Widest(r => r.Status.Length))),
+            (Column.For, 4),
+        ];
+        if (state.Rows.Any(r => r.Expiry is not null))
+            columns.Add((Column.Expires, 7));
+        if (Widest(r => Branch(r).Length) is var branchWidth and > 0)
+            columns.Add((Column.Branch, Math.Max(6, branchWidth)));
+        columns.Add((Column.Folder, Math.Max(6, Widest(r => r.Session.Cwd.Length))));
+        var slots = Grid.Place(columns, state.Widths, width - 9 - 4);
+        state.Slots = slots;
 
-        void Heading(int x, string text) => canvas.Text(x, top, text, Theme.Faint);
-        Heading(left + 3, "#");
-        Heading(name, "name");
-        Heading(work, "work");
-        Heading(status, "status");
-        Heading(since, "for");
-        if (expiresWidth > 0)
-            Heading(expires, "expires");
-        if (branchWidth > 0)
-            Heading(branch, "branch");
-        if (folderWidth >= 6)
-            Heading(folder, "folder");
-        top++;
+        canvas.Text(left + 3, top, "#", Theme.Faint);
+        foreach (var slot in slots)
+            canvas.Text(left + 9 + slot.X, top, Canvas.Fit(slot.Column.ToString().ToLowerInvariant(), slot.Width), Theme.Faint);
+        var headings = top++;
 
         var divider = Divider(state);
         // Lines are the rows with the divider (null) among them.
@@ -206,33 +197,71 @@ internal static class DashboardView
 
             canvas.Text(left + 2, y, $"{row.Number,2}", dim);
             canvas.Text(left + 6, y, Icon(row), statusColour);
-            var text = Canvas.Fit(Canvas.Clean(session.Name), nameWidth - Extras(row));
-            canvas.Text(name, y, text, isSelected ? Theme.Bright : row.Alive ? Theme.Text : Theme.Dim);
-            var after = name + text.Length + 1;
-            if (session.Locked)
-            {
-                canvas.Put(after, y, '§', isSelected ? Theme.Bright : Theme.Hot);
-                after += 2;
-            }
-            if (row.Alive && session.Subagents > 0)
-                canvas.Text(after, y, $"+{session.Subagents}", Theme.Good);
-            canvas.Text(work, y, Canvas.Fit(Canvas.Clean(session.Work ?? ""), workWidth),
-                isSelected ? Theme.Text : Visible(workColour ?? dim, row.Alive));
-            canvas.Text(status, y, row.Status, statusColour);
-            canvas.Text(since, y, Since(row, state.Now), dim);
-            if (expiresWidth > 0 && row.Expiry is { } expiry)
-                canvas.Text(expires, y, expiry.Text(state.Now), ExpiryColour(expiry, state.Now) ?? dim);
-            if (branchWidth > 0)
-                canvas.Text(branch, y, Canvas.Fit(Canvas.Clean(state.Branches.GetValueOrDefault(session.Cwd) ?? ""), branchWidth), dim);
-            if (folderWidth >= 6)
-                canvas.Text(folder, y, Canvas.Fit(Canvas.Clean(session.Cwd), folderWidth, fromStart: true), dim);
+            foreach (var slot in slots)
+                Value(row, slot.Column, left + 9 + slot.X, y, slot.Width, isSelected, statusColour, dim);
             hits.Add(new Hit(left, y, width, 1, new Target(Act.Open, session.Id)));
+        }
+
+        // The edges to drag. The one you're on shows all the way down.
+        foreach (var slot in slots)
+        {
+            var x = left + 9 + slot.X + slot.Width;
+            var target = new Target(Act.Resize, null, (int)slot.Column);
+            var hovered = state.Hover == target;
+            canvas.Put(x, headings, '│', hovered ? Theme.Magenta : Theme.Faint);
+            if (hovered)
+                for (var y = top; y < top + Math.Min(visible, lines.Count); y++)
+                    canvas.Put(x, y, '│', Theme.Magenta);
+            hits.Add(new Hit(x - 1, headings, 3, 1, target));
         }
 
         if (state.Scroll > 0)
             canvas.Put(left + width - 1, top, '▲', Theme.Magenta);
         if (state.Scroll + visible < lines.Count)
             canvas.Put(left + width - 1, top + visible - 1, '▼', Theme.Magenta);
+
+        int Widest(Func<SessionRow, int> length) => state.Rows.Max(length);
+        string Branch(SessionRow row) => Canvas.Clean(state.Branches.GetValueOrDefault(row.Session.Cwd) ?? "");
+
+        void Value(SessionRow row, Column column, int x, int y, int room, bool isSelected, Rgb statusColour, Rgb dim)
+        {
+            var session = row.Session;
+            switch (column)
+            {
+                case Column.Name:
+                    var text = Canvas.Fit(Canvas.Clean(session.Name), room - Extras(row));
+                    canvas.Text(x, y, text, isSelected ? Theme.Bright : row.Alive ? Theme.Text : Theme.Dim);
+                    x += text.Length + (text.Length > 0 ? 1 : 0);
+                    if (session.Locked)
+                    {
+                        canvas.Put(x, y, '§', isSelected ? Theme.Bright : Theme.Hot);
+                        x += 2;
+                    }
+                    if (row.Alive && session.Subagents > 0)
+                        canvas.Text(x, y, $"+{session.Subagents}", Theme.Good);
+                    break;
+                case Column.Work:
+                    Put(Canvas.Clean(session.Work ?? ""), isSelected ? Theme.Text : Visible(Rgb.Parse(session.Colour) ?? dim, row.Alive));
+                    break;
+                case Column.Status:
+                    Put(row.Status, statusColour);
+                    break;
+                case Column.For:
+                    Put(Since(row, state.Now), dim);
+                    break;
+                case Column.Expires when row.Expiry is { } expiry:
+                    Put(expiry.Text(state.Now), ExpiryColour(expiry, state.Now) ?? dim);
+                    break;
+                case Column.Branch:
+                    Put(Branch(row), dim);
+                    break;
+                case Column.Folder:
+                    canvas.Text(x, y, Canvas.Fit(Canvas.Clean(session.Cwd), room, fromStart: true), dim);
+                    break;
+            }
+
+            void Put(string value, Rgb colour) => canvas.Text(x, y, Canvas.Fit(value, room), colour);
+        }
     }
 
     /// <summary>Amber in the last week and red in the last two days or once it's gone, else null.</summary>
@@ -363,26 +392,6 @@ internal static class DashboardView
     }
 
     internal const int ButtonIndex = -1;
-
-    private static void Scroller(Canvas canvas, DashboardState state, int left, int width, int y)
-    {
-        if (state.Message is { } message)
-        {
-            canvas.Text(left, y, Canvas.Fit(Canvas.Clean(message), width), state.MessageIsError ? Theme.Error : Theme.Good);
-            return;
-        }
-
-        var text = $"░▒▓ ClaudeBox {state.Version} ▓▒░   named, restorable claude code sessions   ···   hover and click, or use the arrows and enter   ···   " +
-                   "press N to start a new session   ···   greets to everyone still typing DIR at 2am   ···   " +
-                   "respect to acid, ice and every sysop who left the board on overnight   ···   no tabs were lost in the making of this screen   ···   ";
-        for (var x = 0; x < width; x++)
-        {
-            var edge = Math.Min(1, Math.Min(x, width - 1 - x) / 10.0);
-            // Bands of colour run through the text as it goes.
-            var ramp = Math.Abs((x / (double)width + state.Frame * 0.01) % 2 - 1);
-            canvas.Put(left + x, y, text[(x + state.Frame) % text.Length], Rgb.Lerp(Theme.Back, Theme.Ramp(ramp), edge * 0.8));
-        }
-    }
 
     private static void Form(Canvas canvas, NewSessionForm form, DashboardState state, List<Hit> hits)
     {
