@@ -29,12 +29,14 @@ internal static class DashboardView
         Buttons(canvas, state, hits, left, width, bottom);
 
         // The details only get room the list doesn't need.
-        const int details = 6;
+        const int details = 6, moreDetails = 11;
         var listRows = state.Rows.Count + (Divider(state) > 0 ? 1 : 0);
-        if (bottom - top - 3 - details >= Math.Min(listRows, 6))
+        var spare = bottom - top - 3;
+        if (spare - details >= Math.Min(listRows, 6))
         {
-            bottom -= details + 1;
-            Details(canvas, state, left, width, bottom + 1);
+            var height = spare - moreDetails >= listRows ? moreDetails : details;
+            bottom -= height + 1;
+            Details(canvas, state, left, width, bottom + 1, height);
         }
         List(canvas, state, hits, left, width, top, bottom - 1);
 
@@ -50,14 +52,14 @@ internal static class DashboardView
     /// <summary>The logo over a plasma if there's room, or one line if not. Returns the row after it.</summary>
     private static int Header(Canvas canvas, DashboardState state, int left, int width)
     {
-        if (canvas.Height < 26 || width < Logo.Width + 2)
+        if (canvas.Height < 26 || Logo.Name(state.Now, width - 2) is not { } name)
         {
             Rule(canvas, left, 0, width, "ClaudeBox", Summary(state));
             return 1;
         }
 
         Plasma(canvas, 0, Logo.Rows + 2, state.Frame);
-        Logo.Draw(canvas, (canvas.Width - Logo.Width) / 2, 1, state.Frame);
+        Logo.Draw(canvas, name, (canvas.Width - Logo.Width(name)) / 2, 1, state.Frame);
         Rule(canvas, left, Logo.Rows + 2, width, "sessions", Summary(state));
         return Logo.Rows + 3;
     }
@@ -146,6 +148,8 @@ internal static class DashboardView
             (Column.Status, Math.Max(7, Widest(r => r.Status.Length))),
             (Column.For, 4),
         ];
+        if (Widest(r => Background(r).Length) is var backgroundWidth and > 0)
+            columns.Add((Column.Background, Math.Max(10, backgroundWidth)));
         if (state.Rows.Any(r => r.Expiry is not null))
             columns.Add((Column.Expires, 7));
         if (Widest(r => Branch(r).Length) is var branchWidth and > 0)
@@ -233,12 +237,7 @@ internal static class DashboardView
                     canvas.Text(x, y, text, isSelected ? Theme.Bright : row.Alive ? Theme.Text : Theme.Dim);
                     x += text.Length + (text.Length > 0 ? 1 : 0);
                     if (session.Locked)
-                    {
                         canvas.Put(x, y, '§', isSelected ? Theme.Bright : Theme.Hot);
-                        x += 2;
-                    }
-                    if (row.Alive && session.Subagents > 0)
-                        canvas.Text(x, y, $"+{session.Subagents}", Theme.Good);
                     break;
                 case Column.Work:
                     Put(Canvas.Clean(session.Work ?? ""), isSelected ? Theme.Text : Visible(Rgb.Parse(session.Colour) ?? dim, row.Alive));
@@ -248,6 +247,9 @@ internal static class DashboardView
                     break;
                 case Column.For:
                     Put(Since(row, state.Now), dim);
+                    break;
+                case Column.Background:
+                    Put(Background(row), isSelected ? Theme.Bright : Theme.Good);
                     break;
                 case Column.Expires when row.Expiry is { } expiry:
                     Put(expiry.Text(state.Now), ExpiryColour(expiry, state.Now) ?? dim);
@@ -268,8 +270,10 @@ internal static class DashboardView
     private static Rgb? ExpiryColour(Expiry expiry, DateTimeOffset now) =>
         expiry.At is not { } at || at < now.AddDays(2) ? Theme.Error : at < now.AddDays(7) ? Theme.Hot : null;
 
-    /// <summary>Room for what goes after a name: a locked session's mark, and how many subagents are running.</summary>
-    private static int Extras(SessionRow row) => (row.Session.Locked ? 2 : 0) + (row.Session.Subagents > 0 ? 4 : 0);
+    /// <summary>Room for a locked session's mark after its name.</summary>
+    private static int Extras(SessionRow row) => row.Session.Locked ? 2 : 0;
+
+    private static string Background(SessionRow row) => row.Alive ? BackgroundTask.Summary(row.Session) : "";
 
     /// <summary>The highlight: solid at the left, breaking up into dither at the right.</summary>
     private static void Bar(Canvas canvas, int left, int y, int width, Rgb colour)
@@ -307,13 +311,13 @@ internal static class DashboardView
     private static Rgb Pulse(Rgb colour, DashboardState state) =>
         state.Animating ? Rgb.Lerp(colour, Theme.Back, 0.25 + 0.25 * Math.Sin(state.Frame * 0.5)) : colour;
 
-    private static void Details(Canvas canvas, DashboardState state, int left, int width, int top)
+    private static void Details(Canvas canvas, DashboardState state, int left, int width, int top, int height)
     {
         if (state.Selected is not { } row)
             return;
         var s = row.Session;
         var inner = width - 4;
-        Box(canvas, left, top, width, 6, Canvas.Fit(Canvas.Clean(s.Name), inner - 6), Rgb.Parse(s.Colour) ?? Theme.Violet);
+        Box(canvas, left, top, width, height, Canvas.Fit(Canvas.Clean(s.Name), inner - 6), Rgb.Parse(s.Colour) ?? Theme.Violet);
 
         var branch = state.Branches.GetValueOrDefault(s.Cwd) is { } b ? $" ({b})" : "";
         canvas.Text(left + 2, top + 1, Canvas.Fit(Canvas.Clean(s.Cwd + branch), inner, fromStart: true), Theme.Text);
@@ -321,16 +325,28 @@ internal static class DashboardView
             + (row.Alive ? $" · pid {s.Pid}" : "") + $" · {s.SessionId}";
         canvas.Text(left + 2, top + 2, Canvas.Fit(facts, inner), Theme.Dim);
 
+        if (row.Alive && s.Background.Count > 0)
+            canvas.Text(left + 2, top + height - 1, $" {Canvas.Fit(Canvas.Clean("running: " + string.Join(" · ", s.Background)), inner - 6)} ", Theme.Good, Theme.Back);
         if (row.Expiry is { } expiry)
-            canvas.Text(left + 2, top + 5, $" {Canvas.Fit(expiry.Sentence(state.Now), inner - 6)} ", ExpiryColour(expiry, state.Now) ?? Theme.Dim, Theme.Back);
+            canvas.Text(left + 2, top + height - 1, $" {Canvas.Fit(expiry.Sentence(state.Now), inner - 6)} ", ExpiryColour(expiry, state.Now) ?? Theme.Dim, Theme.Back);
 
-        if (state.LastPrompt is not { } prompt)
-            return;
-        prompt = string.Join(' ', Canvas.Clean(prompt).Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        canvas.Text(left + 2, top + 3, "»", Theme.Magenta);
-        canvas.Text(left + 4, top + 3, Canvas.Fit(prompt, inner - 2) is var line && prompt.Length > inner - 2 ? prompt[..(inner - 2)] : line, Theme.Text);
-        if (prompt.Length > inner - 2)
-            canvas.Text(left + 4, top + 4, Canvas.Fit(prompt[(inner - 2)..].TrimStart(), inner - 2), Theme.Text);
+        // Yours gets up to a third of the room, and Claude's the rest.
+        var y = top + 3;
+        var end = top + height - 1;
+        Said("»", Theme.Magenta, state.LastPrompt, Theme.Text, state.LastReply is null ? end - y : (end - y) / 3);
+        // Without the commonest Markdown, as it's shown plain.
+        Said("«", Theme.Cyan, state.LastReply?.Replace("**", "").Replace("`", ""), Theme.Dim, end - y);
+
+        void Said(string mark, Rgb markColour, string? text, Rgb colour, int lines)
+        {
+            if (text is null)
+                return;
+            var wrapped = Canvas.Wrap(Canvas.Clean(text), inner - 2, Math.Max(1, lines));
+            if (wrapped.Count > 0)
+                canvas.Text(left + 2, y, mark, markColour);
+            foreach (var line in wrapped)
+                canvas.Text(left + 4, y++, line, colour);
+        }
     }
 
     private static void Box(Canvas canvas, int left, int top, int width, int height, string title, Rgb colour)

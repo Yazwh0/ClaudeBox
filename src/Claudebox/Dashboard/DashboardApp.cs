@@ -51,7 +51,7 @@ internal sealed class DashboardApp
         while (!_quit)
         {
             var now = DateTime.UtcNow;
-            var animating = _state.Animating = _focused && !TerminalScreen.IsRemote && now - _lastInput < AnimateFor;
+            var animating = _state.Animating = _focused && now - _lastInput < AnimateFor;
             if (now >= nextFrame)
             {
                 nextFrame = now.AddMilliseconds(animating ? FrameTime : IdleTime);
@@ -117,7 +117,7 @@ internal sealed class DashboardApp
         var written = transcript is null ? default : File.GetLastWriteTimeUtc(transcript);
         if (session?.SessionId == _detailsFor && written == _transcriptWritten)
             return;
-        _state.LastPrompt = SessionDetails.LastPrompt(transcript);
+        (_state.LastPrompt, _state.LastReply) = SessionDetails.LastSaid(transcript);
         (_detailsFor, _transcriptWritten) = (session?.SessionId, written);
     }
 

@@ -23,6 +23,12 @@ internal static class InfoCommands
         Row("Name", s.Name);
         Row("Number", $"{sessions.IndexOf(s) + 1} (id {s.ShortId})");
         Row("Status", status + (ProcessLiveness.IsAlive(s) ? $" (pid {s.Pid})" : ""));
+        if (ProcessLiveness.IsAlive(s) && BackgroundTask.Summary(s) is { Length: > 0 } background)
+        {
+            Row("Background", background);
+            foreach (var task in s.Background)
+                Row("", task.ToString());
+        }
         if (s.Locked)
             Row("Locked", "yes, so cb rm leaves it alone");
         Row("Title", title ?? "-");

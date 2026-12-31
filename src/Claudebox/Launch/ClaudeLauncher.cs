@@ -51,7 +51,7 @@ internal sealed class ClaudeLauncher(SessionStore store, Config config)
             r.Open = true;
             r.Status = SessionStatus.Running;
             r.StatusAt = DateTimeOffset.Now;
-            r.Subagents = 0;
+            r.ClearBackground();
             r.Pid = process.Id;
             r.ProcessStartedAt = new DateTimeOffset(process.StartTime);
             r.ConsolePid = Environment.ProcessId;
@@ -99,7 +99,7 @@ internal sealed class ClaudeLauncher(SessionStore store, Config config)
     {
         r.Status = SessionStatus.Interrupted;
         r.StatusAt = DateTimeOffset.Now;
-        r.Subagents = 0;
+        r.ClearBackground();
         r.ConsolePid = null;
         r.LastActiveAt = DateTimeOffset.Now;
         r.TranscriptPath = Transcripts.Find(r.SessionId, r.TranscriptPath);
@@ -111,7 +111,7 @@ internal sealed class ClaudeLauncher(SessionStore store, Config config)
         // StatusAt too, so an async hook still finishing can't bring back the old status.
         r.Status = status;
         r.StatusAt = DateTimeOffset.Now;
-        r.Subagents = 0;
+        r.ClearBackground();
         r.Pid = null;
         r.ProcessStartedAt = null;
         r.ConsolePid = null;

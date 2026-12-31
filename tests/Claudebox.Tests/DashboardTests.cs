@@ -91,6 +91,15 @@ public sealed class DashboardTests : IDisposable
     }
 
     [Fact]
+    public void Wrap_SplitsBetweenWords()
+    {
+        Assert.Equal(["one two", "three"], Canvas.Wrap("one  two three", 8, 3));
+        Assert.Equal(["one two", "three f…"], Canvas.Wrap("one two three four five", 8, 2));
+        Assert.Equal(["abcde", "fgh"], Canvas.Wrap("abcdefgh", 5, 2));
+        Assert.Empty(Canvas.Wrap(" ", 5, 2));
+    }
+
+    [Fact]
     public void Rows_RunningFirst_KeepTheirNumbersAndSelection()
     {
         var (a, b, c) = (Row(1, "a", SessionStatus.Exited, alive: false), Row(2, "b"), Row(3, "c"));
@@ -159,6 +168,7 @@ public sealed class DashboardTests : IDisposable
                 foreach (var state in new[] { State(), State([.. Enumerable.Range(1, 9).Select(n => Row(n, new string('x', n * 6), alive: n < 5))]) })
                 {
                     state.LastPrompt = new string('p', 500);
+                    state.LastReply = string.Join(' ', Enumerable.Repeat("word", 300));
                     foreach (var form in new[] { null, new NewSessionForm(new string('n', 90), @"C:\", ["one", "two"], null, [@"C:\"]) })
                     {
                         state.Form = form;
@@ -223,7 +233,7 @@ public sealed class DashboardTests : IDisposable
     }
 
     [Fact]
-    public void LastPrompt_IsTheLatest()
+    public void LastSaid_IsTheLatestFromEach()
     {
         Directory.CreateDirectory(_dir);
         var path = Path.Combine(_dir, "t.jsonl");
@@ -232,10 +242,14 @@ public sealed class DashboardTests : IDisposable
             """{"type":"last-prompt","lastPrompt":"first"}""",
             """{"type":"user"}""",
             """{"type":"last-prompt","lastPrompt":"second"}""",
+            """{"type":"assistant","isSidechain":false,"message":{"content":[{"type":"text","text":"older"}]}}""",
+            """{"type":"assistant","isSidechain":false,"message":{"content":[{"type":"thinking","thinking":"hm"},{"type":"text","text":"All done."}]}}""",
+            """{"type":"assistant","isSidechain":true,"message":{"content":[{"type":"text","text":"from a subagent"}]}}""",
+            """{"type":"assistant","isSidechain":false,"message":{"content":[{"type":"tool_use","input":{"type":"text"}}]}}""",
             """{"type":"last-prompt","lastPro""",
         ]);
-        Assert.Equal("second", SessionDetails.LastPrompt(path));
-        Assert.Null(SessionDetails.LastPrompt(Path.Combine(_dir, "missing.jsonl")));
+        Assert.Equal(("second", "All done."), SessionDetails.LastSaid(path));
+        Assert.Equal((null, null), SessionDetails.LastSaid(Path.Combine(_dir, "missing.jsonl")));
     }
 
     public void Dispose()

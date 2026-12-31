@@ -33,41 +33,70 @@ internal static class SessionDetails
         return null;
     }
 
-    /// <summary>What you last typed, which Claude notes in the transcript every so often. Only the end is read, as they get large.</summary>
-    public static string? LastPrompt(string? transcript)
+    /// <summary>
+    /// What you last typed, which Claude notes in the transcript every so often, and the last thing
+    /// it said. Only the end is read, as transcripts get large.
+    /// </summary>
+    public static (string? Prompt, string? Reply) LastSaid(string? transcript)
     {
         const int tail = 512 * 1024;
         try
         {
             if (transcript is null || !File.Exists(transcript))
-                return null;
+                return default;
 
             using var file = new FileStream(transcript, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             file.Seek(-Math.Min(tail, file.Length), SeekOrigin.End);
             using var reader = new StreamReader(file, Encoding.UTF8);
-            string? last = null;
+            List<string> prompts = [], replies = [];
             while (reader.ReadLine() is { } line)
-                if (line.Contains("\"type\":\"last-prompt\"") && Prompt(line) is { } prompt)
-                    last = prompt;
-            return last;
+            {
+                if (line.Contains("\"type\":\"last-prompt\""))
+                    prompts.Add(line);
+                else if (line.Contains("\"type\":\"assistant\"") && line.Contains("\"type\":\"text\""))
+                    replies.Add(line);
+            }
+            // Latest first, so usually only one of each has to be parsed.
+            return (Latest(prompts, Prompt), Latest(replies, Reply));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return null;
+            return default;
         }
     }
 
-    private static string? Prompt(string line)
+    private static string? Latest(List<string> lines, Func<JsonElement, string?> read)
     {
-        try
+        for (var i = lines.Count - 1; i >= 0; i--)
         {
-            using var doc = JsonDocument.Parse(line);
-            return doc.RootElement.TryGetProperty("lastPrompt", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+            try
+            {
+                using var doc = JsonDocument.Parse(lines[i]);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object && read(doc.RootElement) is { Length: > 0 } text)
+                    return text;
+            }
+            catch (JsonException)
+            {
+                // Cut off by where the read started, or still being written.
+            }
         }
-        catch (JsonException)
-        {
-            // Cut off by where the read started, or still being written.
-            return null;
-        }
+        return null;
     }
+
+    private static string? Prompt(JsonElement line) => Text(line, "lastPrompt");
+
+    /// <summary>What Claude said to you, leaving out subagents and messages that only use tools.</summary>
+    private static string? Reply(JsonElement line)
+    {
+        if (Text(line, "type") != "assistant" || line.TryGetProperty("isSidechain", out var side) && side.ValueKind == JsonValueKind.True
+            || !line.TryGetProperty("message", out var message) || message.ValueKind != JsonValueKind.Object
+            || !message.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
+            return null;
+        return string.Join('\n', content.EnumerateArray()
+            .Where(c => c.ValueKind == JsonValueKind.Object && Text(c, "type") == "text")
+            .Select(c => Text(c, "text"))).Trim();
+    }
+
+    private static string? Text(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 }

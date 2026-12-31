@@ -15,6 +15,12 @@ internal sealed record HookInput(string Event)
     public string? ToolName { get; init; }
     public string? Trigger { get; init; }
     public string? Reason { get; init; }
+    public string? AgentId { get; init; }
+    public string? AgentType { get; init; }
+    /// <summary>What Claude says is running in the background, from the hooks that get told; null from others.</summary>
+    public List<BackgroundTask>? Background { get; init; }
+    /// <summary>The command this tool call has just left running.</summary>
+    public BackgroundTask? Started { get; init; }
     /// <summary>When Claude ran the hook. Async hooks can finish out of order, so older ones mustn't win.</summary>
     public DateTimeOffset At { get; init; } = DateTimeOffset.Now;
 }
@@ -44,6 +50,10 @@ internal static class HookCommand
                 ToolName = GetString(root, "tool_name"),
                 Trigger = GetString(root, "trigger"),
                 Reason = GetString(root, "reason"),
+                AgentId = GetString(root, "agent_id"),
+                AgentType = GetString(root, "agent_type"),
+                Background = BackgroundTasks(root),
+                Started = StartedTask(root),
                 // Claude starts hooks in the order things happen, even when they finish out of order.
                 At = new DateTimeOffset(Process.GetCurrentProcess().StartTime),
             };
@@ -89,14 +99,7 @@ internal static class HookCommand
             record.TranscriptPath = input.TranscriptPath;
         record.LastActiveAt = DateTimeOffset.Now;
 
-        // Counting doesn't depend on order, so these always apply.
-        record.Subagents = input.Event switch
-        {
-            "SessionStart" or "SessionEnd" => 0,
-            "SubagentStart" => record.Subagents + 1,
-            "SubagentStop" => Math.Max(0, record.Subagents - 1),
-            _ => record.Subagents,
-        };
+        ApplyBackground(record, input);
 
         if (record.StatusAt is { } statusAt && input.At < statusAt)
             return;
@@ -107,6 +110,68 @@ internal static class HookCommand
             record.StatusAt = input.At;
         }
     }
+
+    /// <summary>
+    /// Claude lists what's running each time it or a subagent stops, and wakes up when something
+    /// finishes, so that list is what counts. In between, things are added as they start.
+    /// </summary>
+    private static void ApplyBackground(SessionRecord record, HookInput input)
+    {
+        // Compacting starts the conversation again, but leaves everything running.
+        if (input.Event == "SessionEnd" || input.Event == "SessionStart" && input.Source != "compact")
+        {
+            record.ClearBackground();
+            return;
+        }
+
+        if (input.Background is null && input.AgentId is null && input.Started is null)
+        {
+            // Older versions of Claude only say that a subagent started or stopped.
+            record.Subagents = input.Event switch
+            {
+                "SubagentStart" => record.Subagents + 1,
+                "SubagentStop" => Math.Max(0, record.Subagents - 1),
+                _ => record.Subagents,
+            };
+            return;
+        }
+
+        // These hooks can finish out of order. A newer list has this in already.
+        if (record.BackgroundAt is { } listedAt && input.At < listedAt)
+            return;
+
+        if (input.Background is { } tasks)
+        {
+            // A subagent that's stopping is still in its own list.
+            record.Background = tasks.Where(t => input.Event != "SubagentStop" || t.Id != input.AgentId).ToList();
+            record.BackgroundAt = input.At;
+        }
+        else if (input.Event == "SubagentStop")
+            record.Background.RemoveAll(t => t.Id == input.AgentId);
+        else if ((input.Event == "SubagentStart" ? BackgroundTask.Create(input.AgentId!, BackgroundTask.Subagent, input.AgentType) : input.Started) is { } started
+                 && !record.Background.Exists(t => t.Id == started.Id))
+            record.Background.Add(started);
+        else
+            return;
+        record.Subagents = record.Background.Count(t => t.Type == BackgroundTask.Subagent);
+    }
+
+    internal static List<BackgroundTask>? BackgroundTasks(JsonElement root) =>
+        root.TryGetProperty("background_tasks", out var tasks) && tasks.ValueKind == JsonValueKind.Array
+            ? tasks.EnumerateArray()
+                .Where(t => t.ValueKind == JsonValueKind.Object && GetString(t, "id") is not null)
+                .Select(t => BackgroundTask.Create(GetString(t, "id")!, GetString(t, "type") ?? "task",
+                    GetString(t, "description") is { Length: > 0 } d ? d : GetString(t, "command") ?? GetString(t, "name")))
+                .ToList()
+            : null;
+
+    internal static BackgroundTask? StartedTask(JsonElement root) =>
+        root.TryGetProperty("tool_response", out var response) && response.ValueKind == JsonValueKind.Object
+        && GetString(response, "backgroundTaskId") is { } id
+            ? BackgroundTask.Create(id, BackgroundTask.Shell,
+                root.TryGetProperty("tool_input", out var tool) && tool.ValueKind == JsonValueKind.Object
+                    ? GetString(tool, "description") ?? GetString(tool, "command") : null)
+            : null;
 
     private static string NewStatus(string current, HookInput input) => input.Event switch
     {
