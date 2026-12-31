@@ -41,6 +41,18 @@ internal static class ConfigSettings
                 : v.Trim().Length > 0 ? v.Trim()
                 : throw new ConfigException("The profile can't be empty. Use none to copy the current tab's.")),
 
+        new("checkForUpdates", "Whether the dashboard checks once a day for a new version of cb",
+            c => c.CheckForUpdates ? "true" : "false", (c, v) => c.CheckForUpdates = v != "false",
+            (_, v) => bool.TryParse(v, out var check) ? check.ToString().ToLowerInvariant() : throw new ConfigException("checkForUpdates is true or false.")),
+
+        new("notify.when", "Which notifications you get: all, none, or any of approval, question, failed, finished",
+            c => c.Notify.When, (c, v) => c.Notify.When = v ?? NotifyConfig.Everything,
+            (_, v) => NotifyConfig.Check(v)),
+
+        new("notify.longJob", "Seconds Claude has to work for before you're told it's finished",
+            c => c.Notify.LongJob.ToString(), (c, v) => c.Notify.LongJob = v is null ? new NotifyConfig().LongJob : int.Parse(v),
+            (_, v) => int.TryParse(v, out var seconds) && seconds >= 0 ? seconds.ToString() : throw new ConfigException("notify.longJob is a number of seconds.")),
+
         new("nameClash.action", "What cb new does when the name is taken",
             c => c.NameClash.Action, (c, v) => c.NameClash.Action = v ?? new NameClashConfig().Action,
             (_, v) => NameClash.Parse(v).ToString().ToLowerInvariant()),

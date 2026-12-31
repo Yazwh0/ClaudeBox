@@ -1,6 +1,6 @@
 namespace Claudebox.Dashboard;
 
-internal enum Column { Name, Work, Status, For, Background, Expires, Branch, Folder }
+internal enum Column { Name, Work, Status, For, Context, Background, Expires, Branch, Pr, Folder }
 
 /// <summary>Where a column goes: how far from the left of the grid, and how wide.</summary>
 internal readonly record struct Slot(Column Column, int X, int Width);

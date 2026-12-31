@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Claudebox.Launch;
+using Claudebox.Live;
 using Claudebox.Registry;
 using Claudebox.Terminal;
 
@@ -11,6 +13,7 @@ internal sealed record HookInput(string Event)
     public string? SessionId { get; init; }
     public string? TranscriptPath { get; init; }
     public string? Source { get; init; }
+    public string? Cwd { get; init; }
     public string? NotificationType { get; init; }
     public string? ToolName { get; init; }
     public string? Trigger { get; init; }
@@ -32,7 +35,8 @@ internal sealed record HookInput(string Event)
 /// </summary>
 internal static class HookCommand
 {
-    public static int Handle(string eventName)
+    /// <param name="hold">For PermissionRequest: wait, in case you answer it somewhere other than the tab.</param>
+    public static int Handle(string eventName, bool hold)
     {
         try
         {
@@ -46,6 +50,7 @@ internal static class HookCommand
                 SessionId = GetString(root, "session_id"),
                 TranscriptPath = GetString(root, "transcript_path"),
                 Source = GetString(root, "source"),
+                Cwd = GetString(root, "cwd"),
                 NotificationType = GetString(root, "notification_type"),
                 ToolName = GetString(root, "tool_name"),
                 Trigger = GetString(root, "trigger"),
@@ -58,21 +63,42 @@ internal static class HookCommand
                 At = new DateTimeOffset(Process.GetCurrentProcess().StartTime),
             };
 
+            Ask? ask = null;
+            if (eventName == "PermissionRequest" && hold && input.ToolName is { } tool && root.TryGetProperty("tool_input", out var toolInput))
+                ask = new Ask(Guid.NewGuid().ToString("N")[..8], tool, toolInput, input.At, Environment.ProcessId, input.AgentId);
+            else
+                ForgetAsks(id, input, root);
+
+            SessionRecord? record = null;
             string? title = null;
             SessionStore.Default.UpdateRecord(id, r =>
             {
                 Apply(r, input);
                 title = Title(r, input);
+                record = r;
             });
 
             if (title is not null && int.TryParse(Environment.GetEnvironmentVariable("CLAUDEBOX_CONSOLE_PID"), out var consolePid))
                 TerminalTitle.SetOnConsoleOf(consolePid, title);
+
+            if (ask is not null && record is { Pid: { } pid, ProcessStartedAt: { } started } && LiveFolder.IsOpen(record)
+                && Asks.Hold(id, ask, () => RunningClaude.StatusOf(pid, started), () => ProcessLiveness.IsAlive(record)) is { } answer)
+                Console.Out.Write(answer);
         }
         catch (Exception e)
         {
             Log.Write($"hook {eventName} failed: {e}");
         }
         return 0;
+    }
+
+    /// <summary>Prompts that this event shows have been answered in the tab.</summary>
+    private static void ForgetAsks(string id, HookInput input, JsonElement root)
+    {
+        if (input.Event is "PostToolUse" or "PostToolUseFailure" && root.TryGetProperty("tool_input", out var ran))
+            Asks.Forget(id, a => a.Tool == input.ToolName && JsonElement.DeepEquals(a.Input, ran));
+        else if (input.Event is "Interrupt" or "SessionEnd")
+            Asks.Forget(id, a => a.AgentId is null || input.Event == "SessionEnd");
     }
 
     /// <summary>The tab's title after this hook, or null to leave it alone.</summary>
@@ -97,6 +123,8 @@ internal static class HookCommand
         }
         if (!string.IsNullOrEmpty(input.TranscriptPath))
             record.TranscriptPath = input.TranscriptPath;
+        if (input.Event == "SessionStart" && record.Worktree is not null && !string.IsNullOrEmpty(input.Cwd))
+            record.WorktreePath = input.Cwd;
         record.LastActiveAt = DateTimeOffset.Now;
 
         ApplyBackground(record, input);

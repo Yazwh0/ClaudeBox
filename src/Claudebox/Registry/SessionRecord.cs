@@ -13,6 +13,10 @@ internal sealed class SessionRecord
     /// <summary>Earlier conversations in this session, from before a /clear.</summary>
     public List<string> PreviousSessionIds { get; set; } = [];
     public List<string> ClaudeArgs { get; set; } = [];
+    /// <summary>The name of the git worktree Claude makes for it, if it has one, under .claude/worktrees.</summary>
+    public string? Worktree { get; set; }
+    /// <summary>Where that is, once Claude has made it.</summary>
+    public string? WorktreePath { get; set; }
     public string? Work { get; set; }
     public string? Colour { get; set; }
     public string? Scheme { get; set; }
@@ -50,6 +54,10 @@ internal sealed class SessionRecord
 
     /// <summary>For when Claude starts or ends: nothing carries on without it.</summary>
     public void ClearBackground() => (Subagents, Background, BackgroundAt) = (0, [], DateTimeOffset.Now);
+
+    /// <summary>Where Claude works: its worktree if it has one that's still there, or else the folder it's opened in.</summary>
+    [JsonIgnore]
+    public string Folder => WorktreePath is { } path && Directory.Exists(path) ? path : Cwd;
 
     [JsonIgnore]
     public string ShortId => Id[..8];

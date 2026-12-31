@@ -1,4 +1,5 @@
 using Claudebox.Launch;
+using Claudebox.Live;
 using Claudebox.Registry;
 using Claudebox.Terminal;
 
@@ -12,7 +13,8 @@ internal sealed record NewOptions(
     bool Here,
     string[] ClaudeArgs,
     ClashAction? OnClash,
-    string? RenamePattern);
+    string? RenamePattern,
+    bool Worktree = false);
 
 /// <summary>What `cb restore` does with sessions whose Claude transcript has gone.</summary>
 internal enum MissingAction { Fresh, Skip, Remove }
@@ -37,6 +39,9 @@ internal static class SessionCommands
         var cwd = (options.Dir ?? new DirectoryInfo(Environment.CurrentDirectory)).FullName;
         if (!Directory.Exists(cwd))
             return Fail($"Folder not found: {cwd}");
+
+        if (options.Worktree && Git.Root(cwd) is null)
+            return Fail($"A worktree needs a git repository, and this isn't in one: {cwd}");
 
         var work = options.Work ?? config.DefaultWork;
         var workType = work is null ? null : config.FindWork(work);
@@ -96,6 +101,7 @@ internal static class SessionCommands
             {
                 Name = name,
                 Cwd = cwd,
+                Worktree = options.Worktree ? FreeWorktree(cwd, name, file.Sessions) : null,
                 Work = workType is null ? null : work,
                 Colour = colour is null ? null : Colours.Validate(colour),
                 Scheme = workType?.Scheme,
@@ -105,10 +111,66 @@ internal static class SessionCommands
             return created;
         });
 
-        return record is null
-            ? Fail($"A session called '{name}' was just created elsewhere.")
-            : Launch(store, config, record, options.Here);
+        if (record is null)
+            return Fail($"A session called '{name}' was just created elsewhere.");
+        if (!options.Worktree && SessionListing.Sharing(SessionListing.Rows(store.ReadAll(), all: true, DateTimeOffset.Now), record) is { Count: > 0 } sharing)
+            Console.WriteLine($"Note: {string.Join(" and ", sharing.Select(s => $"'{s}'"))} {(sharing.Count == 1 ? "is" : "are")} working on the same files. " +
+                              "cb new --worktree gives a session its own copy.");
+        return Launch(store, config, record, options.Here);
     }
+
+    /// <summary>A name for a worktree, from the session's, that isn't one there is already.</summary>
+    internal static string FreeWorktree(string cwd, string name, IEnumerable<SessionRecord> sessions)
+    {
+        var clean = string.Join('-', string.Concat(name.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : ' '))
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        clean = clean.Length == 0 ? "session" : clean.Length > 40 ? clean[..40].TrimEnd('-') : clean;
+        var taken = sessions.Select(s => s.Worktree).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var folder = Path.Combine(Git.Root(cwd) ?? cwd, ".claude", "worktrees");
+        var free = clean;
+        for (var n = 2; taken.Contains(free) || Directory.Exists(Path.Combine(folder, free)); n++)
+            free = $"{clean}-{n}";
+        return free;
+    }
+
+    /// <summary>Opens a conversation: goes to its session if cb has one, or adds it.</summary>
+    public static int OpenConversation(string sessionId) =>
+        SessionStore.Default.ReadAll().Find(s => s.SessionId.Equals(sessionId, StringComparison.OrdinalIgnoreCase)) is { } known
+            ? Switch(known.Id)
+            : Adopt(sessionId, name: null, work: null, colour: null, here: false, noOpen: false, running: false);
+
+    /// <summary>Finds conversations by what was said in them, and offers to open one.</summary>
+    public static int Search(string[] words)
+    {
+        const int most = 20;
+        var found = ConversationSearch.Find(string.Join(' ', words));
+        if (found.Count == 0)
+        {
+            Console.WriteLine("Nothing found.");
+            return 1;
+        }
+        var sessions = SessionStore.Default.ReadAll();
+        for (var i = 0; i < Math.Min(most, found.Count); i++)
+        {
+            var f = found[i];
+            Console.WriteLine($"{i + 1,3}  {ConversationName(f, sessions)}  ({TimeText.Ago(f.LastWritten, DateTimeOffset.Now)}, {f.Cwd ?? "unknown folder"}, {f.SessionId[..8]})");
+            if (f.Excerpt.Length > 0)
+                Console.WriteLine($"     {(f.IsYou ? "you" : "Claude")}: {f.Excerpt}");
+        }
+        if (found.Count > most)
+            Console.WriteLine($"     ... and {found.Count - most} older");
+        if (Console.IsInputRedirected || Console.IsOutputRedirected)
+            return 0;
+
+        Console.Write("Open which? (Enter for none) ");
+        return int.TryParse(Console.ReadLine(), out var chosen) && chosen >= 1 && chosen <= Math.Min(most, found.Count)
+            ? OpenConversation(found[chosen - 1].SessionId) : 0;
+    }
+
+    /// <summary>What to call a conversation: its session's name, or its title if cb doesn't have it.</summary>
+    internal static string ConversationName(Found found, IEnumerable<SessionRecord> sessions) =>
+        sessions.FirstOrDefault(s => s.SessionId.Equals(found.SessionId, StringComparison.OrdinalIgnoreCase))?.Name
+        ?? Shorten(found.Title) ?? "(no title)";
 
     public static int Resume(string query, bool here)
     {
@@ -133,6 +195,15 @@ internal static class SessionCommands
                         "It may have been started outside cb, or its tab renamed.");
         if (!TerminalTabs.Switch(tab))
             return Fail($"Windows wouldn't bring '{record.Name}' to the front.");
+        return 0;
+    }
+
+    /// <summary>Goes to whichever session has needed you longest.</summary>
+    public static int Next()
+    {
+        if (SessionListing.Next(SessionListing.Rows(SessionStore.Default.ReadAll(), all: true, DateTimeOffset.Now)) is { } next)
+            return Switch(next.Session.Id);
+        Console.WriteLine("Nothing needs you.");
         return 0;
     }
 
@@ -226,6 +297,7 @@ internal static class SessionCommands
                      && (dir is null || SessionFilter.IsUnder(r.Session, dir.FullName)))
             .ToList();
 
+        var usage = rows.ToDictionary(r => r.Number, r => r.Alive ? Usage.Of(r.Session.Id) : null);
         if (json)
         {
             Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(rows.Select(r => new
@@ -235,10 +307,14 @@ internal static class SessionCommands
                 status = r.Status,
                 work = r.Session.Work,
                 colour = r.Session.Colour,
-                folder = r.Session.Cwd,
+                folder = r.Session.Folder,
+                worktree = r.Session.Worktree,
+                context = usage[r.Number]?.Context,
                 locked = r.Session.Locked,
                 expires = r.Expiry?.At,
                 background = r.Alive ? r.Session.Background.Select(t => new { type = t.Type, description = t.Description }) : [],
+                asking = r.Alive ? Asks.Pending(r.Session.Id).Select(a => new { id = a.Id, tool = a.Tool, text = string.Join('\n', a.Lines()) }) : [],
+                queued = r.Alive ? Prompts.List(r.Session.Id).Count : 0,
                 conversationGone = r.Expiry is { At: null },
                 lastActive = r.Session.LastActiveAt,
                 sessionId = r.Session.SessionId,
@@ -258,10 +334,11 @@ internal static class SessionCommands
         var useColour = !Console.IsOutputRedirected;
         var anyLocked = rows.Any(r => r.Session.Locked);
         var backgroundWidth = rows.Max(r => Background(r).Length);
+        var anyContext = usage.Values.Any(u => u?.Context is not null);
         var anyExpire = rows.Any(r => r.Expiry is not null);
         var nameWidth = Math.Max(4, rows.Max(r => r.Session.Name.Length));
         var workWidth = Math.Max(4, rows.Max(r => r.Session.Work?.Length ?? 0));
-        Console.WriteLine($"{"#",3}  {"Name".PadRight(nameWidth)}  {"Work".PadRight(workWidth)}  {"Status",-12}  {"Last active",-11}  {(backgroundWidth > 0 ? "Background".PadRight(Math.Max(10, backgroundWidth)) + "  " : "")}{(anyExpire ? "Expires  " : "")}{(anyLocked ? "Locked  " : "")}Folder");
+        Console.WriteLine($"{"#",3}  {"Name".PadRight(nameWidth)}  {"Work".PadRight(workWidth)}  {"Status",-12}  {"Last active",-11}  {(anyContext ? "Context  " : "")}{(backgroundWidth > 0 ? "Background".PadRight(Math.Max(10, backgroundWidth)) + "  " : "")}{(anyExpire ? "Expires  " : "")}{(anyLocked ? "Locked  " : "")}Folder");
         foreach (var row in rows)
         {
             var (number, s, rowStatus, _) = row;
@@ -270,8 +347,10 @@ internal static class SessionCommands
             if (useColour && s.Colour is { } colour)
                 workText = Colours.Ansi(colour) + workText + Colours.Reset;
 
-            Console.WriteLine($"{number,3}  {s.Name.PadRight(nameWidth)}  {workText}  {rowStatus,-12}  {TimeText.Ago(s.LastActiveAt, now),-11}  {(backgroundWidth > 0 ? Background(row).PadRight(Math.Max(10, backgroundWidth)) + "  " : "")}{expires}{(anyLocked ? s.Locked ? "locked  " : "        " : "")}{s.Cwd}");
+            Console.WriteLine($"{number,3}  {s.Name.PadRight(nameWidth)}  {workText}  {rowStatus,-12}  {TimeText.Ago(s.LastActiveAt, now),-11}  {(anyContext ? $"{(usage[number]?.Context is { } context ? $"{context}%" : ""),-7}  " : "")}{(backgroundWidth > 0 ? Background(row).PadRight(Math.Max(10, backgroundWidth)) + "  " : "")}{expires}{(anyLocked ? s.Locked ? "locked  " : "        " : "")}{s.Folder}");
         }
+        if (Usage.Sentence(Usage.Limits(usage.Values, now)) is { } limits)
+            Console.WriteLine($"\nYou've used {limits}.");
         return 0;
 
         static string Background(SessionRow row) => row.Alive ? BackgroundTask.Summary(row.Session) : "";

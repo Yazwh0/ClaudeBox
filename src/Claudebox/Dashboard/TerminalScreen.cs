@@ -29,8 +29,8 @@ internal sealed class TerminalScreen : IDisposable
         SetConsoleMode(_output, _outputMode | VirtualTerminalProcessing);
         // Extended flags without quick edit, or the mouse would select text. No processed input, so Ctrl+C is a key.
         SetConsoleMode(_input, ExtendedFlags | VirtualTerminalInput);
-        // Alternate screen, no cursor, no wrapping, then mouse movement, SGR coordinates and focus.
-        Write("\e[?1049h\e[?25l\e[?7l\e[?1003h\e[?1006h\e[?1004h");
+        // Alternate screen, no cursor, no wrapping, then mouse movement, SGR coordinates, focus and marked pastes.
+        Write("\e[?1049h\e[?25l\e[?7l\e[?1003h\e[?1006h\e[?1004h\e[?2004h");
         new Thread(ReadInput) { IsBackground = true, Name = "input" }.Start();
     }
 
@@ -52,7 +52,7 @@ internal sealed class TerminalScreen : IDisposable
 
     public void Dispose()
     {
-        Write("\e[?1004l\e[?1006l\e[?1003l\e[?7h\e[0m\e[?25h\e[?1049l");
+        Write("\e[?2004l\e[?1004l\e[?1006l\e[?1003l\e[?7h\e[0m\e[?25h\e[?1049l");
         SetConsoleMode(_input, _inputMode);
         SetConsoleMode(_output, _outputMode);
         FlushConsoleInputBuffer(_input);

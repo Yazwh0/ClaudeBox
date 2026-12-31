@@ -137,6 +137,27 @@ internal sealed class Canvas(int width, int height, Rgb back)
         return wrapped;
     }
 
+    /// <summary>One line split between words, keeping its spaces and indent, for text where they matter.</summary>
+    public static List<string> WrapLine(string line, int width)
+    {
+        if (width < 1 || line.Length <= width)
+            return [line];
+        var indent = Math.Min(line.Length - line.TrimStart().Length, width / 2);
+        List<string> wrapped = [];
+        while (line.Length > width)
+        {
+            var end = line.LastIndexOf(' ', width) is var space && space > indent ? space : width;
+            wrapped.Add(line[..end]);
+            line = new string(' ', indent) + line[end..].TrimStart();
+        }
+        wrapped.Add(line);
+        return wrapped;
+    }
+
+    /// <summary>One line cut to the width wherever that falls, so nothing about it changes.</summary>
+    public static IEnumerable<string> Split(string line, int width) =>
+        line.Length == 0 ? [""] : line.Chunk(Math.Max(1, width)).Select(c => new string(c));
+
     /// <summary>Cut to fit, with an ellipsis if anything was lost; from the start keeps the end, for paths.</summary>
     public static string Fit(string text, int length, bool fromStart = false) =>
         length <= 0 ? ""

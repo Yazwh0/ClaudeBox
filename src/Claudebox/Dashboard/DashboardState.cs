@@ -1,9 +1,11 @@
+using Claudebox.Launch;
+using Claudebox.Live;
 using Claudebox.Registry;
 
 namespace Claudebox.Dashboard;
 
 /// <summary>What a click does.</summary>
-internal enum Act { None, Open, New, Restore, Remove, Lock, ToggleAll, Quit, Yes, No, FormField, FormWork, FormFolder, FormStart, FormCancel, Resize, ToggleClouds }
+internal enum Act { None, Open, New, Restore, Remove, Lock, ToggleAll, Quit, Yes, No, FormField, FormWork, FormFolder, FormStart, FormCancel, Resize, ToggleClouds, Answer, Send, Read, Next, Search, FormWorktree, Popup }
 
 /// <summary>Something under the mouse: what it does, and which session, field or choice it's for.</summary>
 internal readonly record struct Target(Act Act, string? Id = null, int Index = 0);
@@ -12,6 +14,10 @@ internal readonly record struct Hit(int X, int Y, int Width, int Height, Target 
 {
     public bool Contains(int x, int y) => x >= X && x < X + Width && y >= Y && y < Y + Height;
 }
+
+/// <summary>What's known about a folder. The branch is there straight away, and the rest once git and GitHub have been asked.</summary>
+/// <param name="Sessions">The running sessions working on the files in it, if there's more than one.</param>
+internal sealed record FolderFacts(string? Branch, GitState? Git, PullRequest? PullRequest, IReadOnlyList<string> Sessions);
 
 /// <summary>Everything the dashboard draws from.</summary>
 internal sealed class DashboardState
@@ -39,12 +45,21 @@ internal sealed class DashboardState
     /// <summary>The session you've been asked about removing.</summary>
     public SessionRow? Removing { get; set; }
     public NewSessionForm? Form { get; set; }
-    public Dictionary<string, string?> Branches { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Popup? Popup { get; set; }
+    /// <summary>What sessions are asking, by session, for the ones that can be answered from here.</summary>
+    public Dictionary<string, List<Ask>> Asks { get; set; } = [];
+    public Dictionary<string, FolderFacts> Folders { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>What running sessions' status lines were last told, by session.</summary>
+    public Dictionary<string, Usage> Usage { get; set; } = [];
+    /// <summary>A newer cb, if there is one.</summary>
+    public string? NewVersion { get; set; }
     public Dictionary<string, string?> WorkColours { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>The selected session's last prompt.</summary>
     public string? LastPrompt { get; set; }
     /// <summary>The last thing Claude said in it.</summary>
     public string? LastReply { get; set; }
+
+    public Ask? Asking => SelectedId is { } id && Asks.GetValueOrDefault(id) is [var ask, ..] ? ask : null;
 
     public SessionRow? Selected => Rows.Find(r => r.Session.Id == SelectedId);
 
@@ -73,6 +88,7 @@ internal sealed class TextField(string text = "")
 {
     public string Text { get; private set; } = text;
     public int Cursor { get; private set; } = text.Length;
+    public bool AllowLines { get; init; }
 
     public void Set(string value) => (Text, Cursor) = (value, value.Length);
 
@@ -81,7 +97,7 @@ internal sealed class TextField(string text = "")
         switch (key.Key)
         {
             case Key.None:
-                Text = Text.Insert(Cursor++, key.Char.ToString());
+                Text = Text.Insert(Cursor++, key.Char == '\n' && !AllowLines ? " " : key.Char.ToString());
                 break;
             case Key.Backspace when Cursor > 0:
                 Text = Text.Remove(--Cursor, 1);
@@ -108,7 +124,7 @@ internal sealed class TextField(string text = "")
 /// <summary>The new session box: a name, a folder and a work type.</summary>
 internal sealed class NewSessionForm(string name, string folder, IReadOnlyList<string> works, string? work, IReadOnlyList<string> folders)
 {
-    public const int NameField = 0, FolderField = 1, WorkField = 2, FieldCount = 3;
+    public const int NameField = 0, FolderField = 1, WorkField = 2, WorktreeField = 3, FieldCount = 4;
 
     public TextField Name { get; } = new(name);
     public TextField Folder { get; } = new(folder);
@@ -116,6 +132,8 @@ internal sealed class NewSessionForm(string name, string folder, IReadOnlyList<s
     /// <summary>Folders other sessions use, to pick from.</summary>
     public IReadOnlyList<string> Folders { get; } = folders;
     public int WorkIndex { get; set; } = Math.Max(0, works.ToList().FindIndex(w => w.Equals(work, StringComparison.OrdinalIgnoreCase)));
+    /// <summary>Whether it gets its own copy of the repository.</summary>
+    public bool Worktree { get; set; }
     public int Field { get; set; }
     public string? Error { get; set; }
 
@@ -135,8 +153,12 @@ internal sealed class NewSessionForm(string name, string folder, IReadOnlyList<s
             case Key.Left or Key.Right when Field == WorkField && Works.Count > 0:
                 WorkIndex = (WorkIndex + (key.Key == Key.Right ? 1 : Works.Count - 1)) % Works.Count;
                 break;
+            case Key.Left or Key.Right when Field == WorktreeField:
+            case Key.None when Field == WorktreeField && key.Char == ' ':
+                Worktree = !Worktree;
+                break;
             default:
-                if (Field != WorkField)
+                if (Field is NameField or FolderField)
                     (Field == NameField ? Name : Folder).Handle(key);
                 break;
         }

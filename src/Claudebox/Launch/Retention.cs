@@ -36,7 +36,7 @@ internal static class Retention
             return record.Status == SessionStatus.New ? null : new Expiry(null);
         try
         {
-            return For(path, Days(SettingsFiles(record.Cwd)));
+            return For(path, Days(ClaudeSettings.Files(record.Cwd)));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -56,8 +56,7 @@ internal static class Retention
             {
                 if (!File.Exists(file))
                     continue;
-                using var doc = JsonDocument.Parse(File.ReadAllText(file),
-                    new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+                using var doc = JsonDocument.Parse(File.ReadAllText(file), ClaudeSettings.Lenient);
                 if (doc.RootElement.ValueKind == JsonValueKind.Object
                     && doc.RootElement.TryGetProperty("cleanupPeriodDays", out var value)
                     && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var days) && days >= 1)
@@ -70,15 +69,6 @@ internal static class Retention
         }
         return DefaultDays;
     }
-
-    /// <summary>Managed, then the folder's own (local before shared), then yours, as Claude ranks them.</summary>
-    private static IEnumerable<string> SettingsFiles(string cwd) =>
-    [
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "ClaudeCode", "managed-settings.json"),
-        Path.Combine(cwd, ".claude", "settings.local.json"),
-        Path.Combine(cwd, ".claude", "settings.json"),
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "settings.json"),
-    ];
 
     private static readonly Dictionary<string, (DateTime Written, bool Desktop)> Known = [];
 
