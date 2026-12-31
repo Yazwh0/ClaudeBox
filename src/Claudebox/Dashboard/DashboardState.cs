@@ -3,7 +3,7 @@ using Claudebox.Registry;
 namespace Claudebox.Dashboard;
 
 /// <summary>What a click does.</summary>
-internal enum Act { None, Open, New, Restore, Remove, Lock, ToggleAll, Quit, Yes, No, FormField, FormWork, FormFolder, FormStart, FormCancel, Resize }
+internal enum Act { None, Open, New, Restore, Remove, Lock, ToggleAll, Quit, Yes, No, FormField, FormWork, FormFolder, FormStart, FormCancel, Resize, ToggleClouds }
 
 /// <summary>Something under the mouse: what it does, and which session, field or choice it's for.</summary>
 internal readonly record struct Target(Act Act, string? Id = null, int Index = 0);
@@ -25,6 +25,10 @@ internal sealed class DashboardState
     public DateTimeOffset Now { get; set; } = DateTimeOffset.Now;
     /// <summary>Goes up as the animation plays.</summary>
     public int Frame { get; set; }
+    /// <summary>Whether the clouds behind the banner move. They cover a lot of the screen, which is slow over Remote Desktop.</summary>
+    public bool Clouds { get; set; }
+    /// <summary>Goes up as the clouds move, so they stay where they are when stopped.</summary>
+    public int CloudFrame { get; set; }
     /// <summary>Widths you've dragged columns to; the rest fit what's in them.</summary>
     public Dictionary<Column, int> Widths { get; init; } = [];
     /// <summary>The columns as last drawn.</summary>

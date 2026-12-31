@@ -43,16 +43,40 @@ public sealed class GridTests : IDisposable
     }
 
     [Fact]
-    public void Widths_AreRemembered()
+    public void Settings_AreRemembered()
     {
         var path = Path.Combine(_dir, "dashboard.json");
-        Assert.Empty(Grid.Load(path));
-        Grid.Save(path, new Dictionary<Column, int> { [Column.Folder] = 70 });
-        Assert.Equal(70, Assert.Single(Grid.Load(path)).Value);
+        Assert.Empty(DashboardSettings.Load(path).Widths);
+        Assert.False(DashboardSettings.Load(path).Clouds);
+        new DashboardSettings { Widths = { [Column.Folder] = 70 }, Clouds = true }.Save(path);
+        Assert.Equal(70, Assert.Single(DashboardSettings.Load(path).Widths).Value);
+        Assert.True(DashboardSettings.Load(path).Clouds);
+        // As saved before there were clouds to set.
         File.WriteAllText(path, """{"widths":{"name":12,"nonsense":3}}""");
-        Assert.Equal(Column.Name, Assert.Single(Grid.Load(path)).Key);
+        Assert.Equal(Column.Name, Assert.Single(DashboardSettings.Load(path).Widths).Key);
+        Assert.False(DashboardSettings.Load(path).Clouds);
         File.WriteAllText(path, "{ nope");
-        Assert.Empty(Grid.Load(path));
+        Assert.Empty(DashboardSettings.Load(path).Widths);
+    }
+
+    [Fact]
+    public void Draw_CloudsOnlyMoveWhenAsked()
+    {
+        var state = new DashboardState();
+        Assert.Equal("", Changes(() => state.Frame = 80)); // the shine is past the end of the name in both
+        Assert.NotEqual("", Changes(() => state.CloudFrame += 10));
+
+        string Changes(Action then)
+        {
+            state.Now = new(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+            state.Frame = 50;
+            var before = new Canvas(120, 40, Theme.Back);
+            DashboardView.Draw(before, state);
+            then();
+            var after = new Canvas(120, 40, Theme.Back);
+            DashboardView.Draw(after, state);
+            return after.Changes(before);
+        }
     }
 
     [Fact]
