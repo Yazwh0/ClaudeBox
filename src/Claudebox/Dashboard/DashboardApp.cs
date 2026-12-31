@@ -17,7 +17,7 @@ internal sealed class DashboardApp
     private const int FrameTime = 100, IdleTime = 500;
 
     private readonly SessionStore _store = SessionStore.Default;
-    private readonly DashboardState _state = new() { Widths = Grid.Load(AppPaths.Dashboard) };
+    private readonly DashboardState _state;
     private List<SessionRecord>? _sessions;
     private List<Hit> _hits = [];
     private bool _focused = true;
@@ -32,6 +32,14 @@ internal sealed class DashboardApp
     /// <summary>The column being dragged, and where the mouse and its width were when that began.</summary>
     private (Column Column, int X, int Width)? _drag;
     private (Column Column, DateTime At) _lastEdge;
+
+    private DashboardApp()
+    {
+        var settings = DashboardSettings.Load(AppPaths.Dashboard);
+        _state = new() { Widths = settings.Widths, Clouds = settings.Clouds };
+    }
+
+    private void SaveSettings() => new DashboardSettings { Widths = _state.Widths, Clouds = _state.Clouds }.Save(AppPaths.Dashboard);
 
     public static int Run()
     {
@@ -57,6 +65,8 @@ internal sealed class DashboardApp
                 nextFrame = now.AddMilliseconds(animating ? FrameTime : IdleTime);
                 if (animating)
                     _state.Frame++;
+                if (animating && _state.Clouds)
+                    _state.CloudFrame++;
                 Refresh(now);
             }
 
@@ -142,7 +152,7 @@ internal sealed class DashboardApp
                 }
                 // Let go, or it was let go outside the window and the mouse has come back.
                 _drag = null;
-                Grid.Save(AppPaths.Dashboard, _state.Widths);
+                SaveSettings();
                 break;
             case MouseInput mouse:
                 var target = _hits.LastOrDefault(h => h.Contains(mouse.X, mouse.Y)).Target;
@@ -188,7 +198,7 @@ internal sealed class DashboardApp
         {
             _lastEdge = default;
             if (_state.Widths.Remove(column))
-                Grid.Save(AppPaths.Dashboard, _state.Widths);
+                SaveSettings();
             return;
         }
         _lastEdge = (column, now);
@@ -226,6 +236,7 @@ internal sealed class DashboardApp
                     'l' => Act.Lock,
                     'a' => Act.ToggleAll,
                     'q' => Act.Quit,
+                    'c' => Act.ToggleClouds,
                     _ => Act.None,
                 }));
                 break;
@@ -273,6 +284,10 @@ internal sealed class DashboardApp
             case Act.ToggleAll:
                 _state.ShowAll = !_state.ShowAll;
                 _checked = default;
+                break;
+            case Act.ToggleClouds:
+                _state.Clouds = !_state.Clouds;
+                SaveSettings();
                 break;
             case Act.Quit:
                 _quit = true;

@@ -79,6 +79,7 @@ Hover over a session and click it to go to its tab, or to resume it if it isn't 
 | `L` | Lock the session, or unlock it (see [`cb lock`](#cb-lock-session)); locked ones have a `§` |
 | `A` | Show sessions closed more than two weeks ago too, or stop |
 | `Q` or Esc | Quit |
+| `C` | Make the clouds behind the banner move, or stop them |
 
 | Option | |
 | --- | --- |
@@ -87,6 +88,8 @@ Hover over a session and click it to go to its tab, or to resume it if it isn't 
 The columns fit what's in them. Drag the line at the right of a heading to make a column wider or narrower, and double-click it to go back to fitting. Widths are remembered (in `%APPDATA%\claudebox\dashboard.json`).
 
 The name in the banner changes every ten minutes. It's still ClaudeBox underneath.
+
+The clouds stay still unless you press `C`, as moving them is slow over Remote Desktop. That's remembered too.
 
 The animation only plays while the dashboard is in front, and stops after two minutes without a key or the mouse.
 

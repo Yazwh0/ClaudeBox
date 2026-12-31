@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Claudebox.Dashboard;
 
 internal enum Column { Name, Work, Status, For, Background, Expires, Branch, Folder }
@@ -7,7 +5,7 @@ internal enum Column { Name, Work, Status, For, Background, Expires, Branch, Fol
 /// <summary>Where a column goes: how far from the left of the grid, and how wide.</summary>
 internal readonly record struct Slot(Column Column, int X, int Width);
 
-/// <summary>Works out the session list's columns, and keeps the widths you've dragged them to.</summary>
+/// <summary>Works out the session list's columns.</summary>
 internal static class Grid
 {
     public const int MinWidth = 4, MaxWidth = 200;
@@ -56,43 +54,4 @@ internal static class Grid
         Column.Folder => 10,
         _ => null,
     };
-
-    /// <summary>The widths saved last time, or none if there aren't any that can be read.</summary>
-    public static Dictionary<Column, int> Load(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-                return (JsonSerializer.Deserialize<Saved>(File.ReadAllText(path), Config.JsonOptions)?.Widths ?? [])
-                    .Where(w => Enum.TryParse<Column>(w.Key, ignoreCase: true, out _))
-                    .ToDictionary(w => Enum.Parse<Column>(w.Key, ignoreCase: true), w => w.Value);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
-        {
-            Log.Write($"Couldn't read {path}: {e.Message}");
-        }
-        return [];
-    }
-
-    public static void Save(string path, IReadOnlyDictionary<Column, int> widths)
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var temp = $"{path}.{Environment.ProcessId}.tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(
-                new Saved { Widths = widths.ToDictionary(w => w.Key.ToString().ToLowerInvariant(), w => w.Value) }, Config.JsonOptions));
-            File.Move(temp, path, overwrite: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // They still apply until the dashboard closes.
-            Log.Write($"Couldn't save {path}: {e.Message}");
-        }
-    }
-
-    private sealed class Saved
-    {
-        public Dictionary<string, int> Widths { get; set; } = [];
-    }
 }

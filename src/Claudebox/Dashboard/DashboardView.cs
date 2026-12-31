@@ -26,7 +26,7 @@ internal static class DashboardView
         if (state.Message is { } message)
             canvas.Text(left, bottom, Canvas.Fit(Canvas.Clean(message), width), state.MessageIsError ? Theme.Error : Theme.Good);
         bottom -= 2;
-        Buttons(canvas, state, hits, left, width, bottom);
+        Buttons(canvas, state, hits, left, width, bottom, banner: top > 1);
 
         // The details only get room the list doesn't need.
         const int details = 6, moreDetails = 11;
@@ -49,7 +49,7 @@ internal static class DashboardView
         return hits;
     }
 
-    /// <summary>The logo over a plasma if there's room, or one line if not. Returns the row after it.</summary>
+    /// <summary>The logo over some clouds if there's room, or one line if not. Returns the row after it.</summary>
     private static int Header(Canvas canvas, DashboardState state, int left, int width)
     {
         if (canvas.Height < 26 || Logo.Name(state.Now, width - 2) is not { } name)
@@ -58,13 +58,13 @@ internal static class DashboardView
             return 1;
         }
 
-        Plasma(canvas, 0, Logo.Rows + 2, state.Frame);
+        Clouds(canvas, 0, Logo.Rows + 2, state.CloudFrame);
         Logo.Draw(canvas, name, (canvas.Width - Logo.Width(name)) / 2, 1, state.Frame);
         Rule(canvas, left, Logo.Rows + 2, width, "sessions", Summary(state));
         return Logo.Rows + 3;
     }
 
-    private static void Plasma(Canvas canvas, int top, int rows, int frame)
+    private static void Clouds(Canvas canvas, int top, int rows, int frame)
     {
         var t = frame * 0.06;
         for (var y = 0; y < rows; y++)
@@ -366,7 +366,7 @@ internal static class DashboardView
         canvas.Text(left + 2, top, $" {title} ", Theme.Bright);
     }
 
-    private static void Buttons(Canvas canvas, DashboardState state, List<Hit> hits, int left, int width, int y)
+    private static void Buttons(Canvas canvas, DashboardState state, List<Hit> hits, int left, int width, int y, bool banner)
     {
         var x = left;
         if (state.Removing is { } removing)
@@ -390,6 +390,9 @@ internal static class DashboardView
             Button("L", chosen.Session.Locked ? "unlock" : "lock", Act.Lock);
         Button("A", state.ShowAll ? "recent" : "all", Act.ToggleAll);
         Button("Q", "quit", Act.Quit);
+        // Last, as it matters least if there isn't room.
+        if (banner)
+            Button("C", state.Clouds ? "stop clouds" : "move clouds", Act.ToggleClouds);
 
         void Button(string key, string label, Act act, string? id = null)
         {
