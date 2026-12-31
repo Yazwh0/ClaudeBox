@@ -12,6 +12,9 @@ internal static class AppPaths
 
     public static string Config => Path.Combine(Root, "config.json");
 
+    /// <summary>The dashboard's column widths.</summary>
+    public static string Dashboard => Path.Combine(Root, "dashboard.json");
+
     public static string Log => Path.Combine(Root, "cb.log");
 
     /// <summary>Private copies of cb that tabs and hooks run from (see AppCopy).</summary>

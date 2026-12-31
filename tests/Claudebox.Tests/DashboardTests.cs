@@ -40,6 +40,8 @@ public sealed class DashboardTests : IDisposable
     [Theory]
     [InlineData("\e[<35;10;5M", MouseAction.Move)]
     [InlineData("\e[<0;10;5M", MouseAction.Press)]
+    [InlineData("\e[<32;10;5M", MouseAction.Drag)]
+    [InlineData("\e[<0;10;5m", MouseAction.Release)]
     [InlineData("\e[<64;10;5M", MouseAction.WheelUp)]
     [InlineData("\e[<65;10;5M", MouseAction.WheelDown)]
     public void Input_ReadsMouse(string text, object action)
@@ -48,7 +50,7 @@ public sealed class DashboardTests : IDisposable
     }
 
     [Theory]
-    [InlineData("\e[<0;10;5m")] // letting go
+    [InlineData("\e[<2;10;5m")]
     [InlineData("\e[<2;10;5M")] // right button
     [InlineData("\e[<0;10M")]
     public void Input_IgnoresOtherMouseCodes(string text)

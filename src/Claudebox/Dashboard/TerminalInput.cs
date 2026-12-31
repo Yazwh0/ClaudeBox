@@ -2,7 +2,7 @@ namespace Claudebox.Dashboard;
 
 internal enum Key { None, Up, Down, Left, Right, Home, End, PageUp, PageDown, Delete, Enter, Escape, Tab, BackTab, Backspace, CtrlC }
 
-internal enum MouseAction { Move, Press, WheelUp, WheelDown }
+internal enum MouseAction { Move, Press, Drag, Release, WheelUp, WheelDown }
 
 internal abstract record InputEvent;
 
@@ -111,8 +111,8 @@ internal sealed class InputParser
             return null;
 
         MouseAction? action = (button & 64) != 0 ? (button & 3) switch { 0 => MouseAction.WheelUp, 1 => MouseAction.WheelDown, _ => null }
-            : (button & 32) != 0 ? MouseAction.Move
-            : pressed && (button & 3) == 0 ? MouseAction.Press
+            : (button & 32) != 0 ? (button & 3) == 0 ? MouseAction.Drag : MouseAction.Move
+            : (button & 3) == 0 ? pressed ? MouseAction.Press : MouseAction.Release
             : null;
         return action is { } a ? new MouseInput(a, x - 1, y - 1) : null;
     }

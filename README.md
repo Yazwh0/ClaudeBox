@@ -84,7 +84,9 @@ Hover over a session and click it to go to its tab, or to resume it if it isn't 
 | --- | --- |
 | `--window` | Open it in a window of its own, to keep beside your sessions, or go to it if it's already open. Sessions you open from there still go in the window your others are in |
 
-The animation only plays while the dashboard is in front, and stops after two minutes without a key or the mouse.
+The columns fit what's in them. Drag the line at the right of a heading to make a column wider or narrower, and double-click it to go back to fitting. Widths are remembered (in `%APPDATA%\claudebox\dashboard.json`).
+
+The animation only plays while the dashboard is in front, and stops after two minutes without a key or the mouse. It doesn't play over Remote Desktop, where it would use a lot of bandwidth.
 
 ### `cb switch <session>`
 
