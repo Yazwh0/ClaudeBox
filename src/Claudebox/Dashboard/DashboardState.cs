@@ -66,13 +66,6 @@ internal sealed class DashboardState
         var index = Rows.FindIndex(r => r.Session.Id == SelectedId);
         SelectedId = Rows[Math.Clamp(index + by, 0, Rows.Count - 1)].Session.Id;
     }
-
-    /// <summary>Statuses where Claude has stopped and can't go on without you.</summary>
-    public static bool NeedsYou(string status) =>
-        status is SessionStatus.Attention or SessionStatus.Asking or SessionStatus.Failed;
-
-    public static bool IsWorking(string status) =>
-        status is SessionStatus.Busy or SessionStatus.Command or SessionStatus.Editing or SessionStatus.Compacting;
 }
 
 /// <summary>A line of text being typed.</summary>

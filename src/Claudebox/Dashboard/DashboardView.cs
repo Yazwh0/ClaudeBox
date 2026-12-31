@@ -86,8 +86,8 @@ internal static class DashboardView
     private static List<(string Text, Rgb Colour)> Summary(DashboardState state)
     {
         var live = state.Rows.Count(r => r.Alive);
-        var working = state.Rows.Count(r => r.Alive && DashboardState.IsWorking(r.Status));
-        var needsYou = state.Rows.Count(r => r.Alive && DashboardState.NeedsYou(r.Status));
+        var working = state.Rows.Count(r => r.Alive && SessionStatus.IsWorking(r.Status));
+        var needsYou = state.Rows.Count(r => r.Alive && SessionStatus.NeedsYou(r.Status));
         List<(string, Rgb)> parts = [($"{live} running", Theme.Cyan)];
         if (working > 0)
             parts.Add(($"{working} working", Theme.Good));
@@ -191,11 +191,11 @@ internal static class DashboardView
             if (isSelected)
                 Bar(canvas, left, y, width, workColour ?? Theme.Violet);
 
-            var needsYou = row.Alive && DashboardState.NeedsYou(row.Status);
+            var needsYou = row.Alive && SessionStatus.NeedsYou(row.Status);
             var statusColour = Theme.Status(row.Status);
             if (isSelected)
                 statusColour = Rgb.Lerp(statusColour, Theme.Bright, 0.6); // to stand out from the bar
-            else if (needsYou || row.Alive && DashboardState.IsWorking(row.Status))
+            else if (needsYou || row.Alive && SessionStatus.IsWorking(row.Status))
                 statusColour = Pulse(statusColour, state);
             var dim = isSelected ? Theme.Text : Theme.Dim;
 
@@ -300,7 +300,7 @@ internal static class DashboardView
 
     /// <summary>How long a running session has had its status, or since another was last active.</summary>
     internal static string Since(SessionRow row, DateTimeOffset now) =>
-        TimeText.Ago((row.Alive ? row.Session.StatusAt : null) ?? row.Session.LastActiveAt, now) switch
+        TimeText.Ago((row.Alive ? row.StatusAt : null) ?? row.Session.LastActiveAt, now) switch
         {
             "just now" => "now",
             var ago when ago.EndsWith(" ago") => ago[..^4],

@@ -268,6 +268,8 @@ An alias is one word and can't be the name of a `cb` command. Its command is wha
 
 cb sets each tab's title instead of Claude, so the tab keeps the session's name rather than Claude's title for the conversation. While Claude has subagents running, their number goes on the end, e.g. `● Name +2`. `cb ls`, `cb info` and `cb dash` also show what Claude has running in the background, e.g. `2 agents, 1 command`, and `cb info` and the dashboard say what each one is. A session can be `waiting` for you while they carry on. The hooks that run on every tool call run in the background, so they don't slow Claude down.
 
+Most of this comes from Claude's hooks, but there isn't one for everything, such as when you approve a tool or run a `!` command. So `cb ls`, `cb info` and `cb dash` also check what Claude says it's doing. Tab titles only change with the hooks, so they can lag behind until the next one. In sessions running outside cb, there's only what Claude says to go on.
+
 ## Expiry
 
 Claude Code deletes conversations you haven't used for 30 days, and locking a session in cb doesn't stop it. For each session that isn't running, `cb ls`, `cb info` and `cb dash` show how long its conversation has left, e.g. `12d`. `due` means it goes the next time Claude tidies up, and `gone` that it already has, so the session would start afresh. The dashboard shows the last week in amber and the last two days in red.

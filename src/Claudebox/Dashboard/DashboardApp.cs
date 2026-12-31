@@ -44,7 +44,7 @@ internal sealed class DashboardApp
     public static int Run()
     {
         // The title is how an open dashboard is found, so it mustn't outlast this one.
-        var before = Console.Title;
+        var before = OperatingSystem.IsWindows() ? Console.Title : "";
         TerminalTitle.Set(Title);
         try
         {

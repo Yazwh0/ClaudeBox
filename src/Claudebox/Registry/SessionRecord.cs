@@ -19,6 +19,11 @@ internal sealed class SessionRecord
     public string Status { get; set; } = SessionStatus.New;
     /// <summary>When the hook that set Status ran, so a slower, older hook can't overwrite it.</summary>
     public DateTimeOffset? StatusAt { get; set; }
+    /// <summary>
+    /// Claude has finished its turn. Subagents it left running can still be using tools, which
+    /// doesn't make Claude busy.
+    /// </summary>
+    public bool Stopped { get; set; }
     /// <summary>Subagents Claude has running.</summary>
     public int Subagents { get; set; }
     /// <summary>Everything Claude has running in the background, subagents included.</summary>
@@ -66,6 +71,11 @@ internal static class SessionStatus
     public const string Exited = "exited";
     public const string Closed = "closed";
     public const string Interrupted = "interrupted";
+
+    /// <summary>Claude has stopped and can't go on without you.</summary>
+    public static bool NeedsYou(string status) => status is Attention or Asking or Failed;
+
+    public static bool IsWorking(string status) => status is Busy or Command or Editing or Compacting;
 
     public static readonly string[] All =
         [New, Running, Waiting, Idle, Busy, Command, Editing, Compacting, Attention, Asking, Failed, Exited, Closed, Interrupted];
