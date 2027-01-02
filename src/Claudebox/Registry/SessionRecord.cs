@@ -17,6 +17,10 @@ internal sealed class SessionRecord
     public string? Worktree { get; set; }
     /// <summary>Where that is, once Claude has made it.</summary>
     public string? WorktreePath { get; set; }
+    /// <summary>What you've said it's for.</summary>
+    public string? About { get; set; }
+    /// <summary>A link to the issue it's for (see IssueLink).</summary>
+    public string? Issue { get; set; }
     public string? Work { get; set; }
     public string? Colour { get; set; }
     public string? Scheme { get; set; }

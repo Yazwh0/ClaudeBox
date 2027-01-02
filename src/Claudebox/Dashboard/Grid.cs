@@ -1,6 +1,6 @@
 namespace Claudebox.Dashboard;
 
-internal enum Column { Name, Work, Status, For, Context, Background, Expires, Branch, Pr, Folder }
+internal enum Column { Name, Work, Status, For, Context, Background, Expires, About, Issue, Branch, Pr, Folder }
 
 /// <summary>Where a column goes: how far from the left of the grid, and how wide.</summary>
 internal readonly record struct Slot(Column Column, int X, int Width);
@@ -12,7 +12,7 @@ internal static class Grid
 
     /// <summary>
     /// Each column is as wide as you've made it, or else as wide as what's in it. Spare room goes
-    /// between them; if there's too little, the widest of name, branch and folder give way first,
+    /// between them; if there's too little, the widest of name, about, branch and folder give way first,
     /// and then columns are left off the right.
     /// </summary>
     public static List<Slot> Place(IReadOnlyList<(Column Column, int Content)> columns, IReadOnlyDictionary<Column, int> chosen, int room)
@@ -50,6 +50,7 @@ internal static class Grid
     private static int? Least(Column column) => column switch
     {
         Column.Name => 12,
+        Column.About => 10,
         Column.Branch => 8,
         Column.Folder => 10,
         _ => null,

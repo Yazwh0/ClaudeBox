@@ -20,8 +20,36 @@ public sealed class PopupTests
     internal static IEnumerable<Popup> Every() =>
     [
         Popup(Bash(string.Join('\n', Enumerable.Repeat(new string('x', 200), 30))), _ => { }), Popup(Question, _ => { }),
-        new SendPopup("a", true, ["one", "two"], (_, _) => { }), new ReaderPopup("a", "missing.jsonl"), Searched([], []),
+        new SendPopup("a", true, ["one", "two"], (_, _) => { }), new ReaderPopup("a", "missing.jsonl"), new EditPopup(Session(), _ => null), Searched([], []),
     ];
+
+    private static SessionRecord Session() => new() { Name = "a", Cwd = "C:\\", About = "old", Issue = "https://example.com/1" };
+
+    [Fact]
+    public void Edit_SavesOnlyWhatChanged()
+    {
+        SessionChanges? saved = null;
+        var popup = new EditPopup(Session(), c => { saved = c; return null; });
+        Press(popup, Key.Tab, "er", Key.Enter);
+        Assert.True(popup.Closed);
+        Assert.Equal(new SessionChanges(About: "older"), saved);
+
+        saved = null;
+        popup = new EditPopup(Session(), c => { saved = c; return null; });
+        Press(popup, Key.Enter);
+        Assert.True(popup.Closed);
+        Assert.Null(saved);
+    }
+
+    [Fact]
+    public void Edit_StaysOpenIfItCantBeSaved()
+    {
+        var popup = new EditPopup(Session(), _ => "That name's taken");
+        Press(popup, "b", Key.Enter);
+        Assert.False(popup.Closed);
+        Press(popup, Key.Escape);
+        Assert.True(popup.Closed);
+    }
 
     private static readonly List<Found> Results = [.. Enumerable.Range(1, 30).Select(n => new Found($"id{n}", "p", DateTime.Now, $"title {n}", "C:\\src", n % 2 == 0, "said"))];
 

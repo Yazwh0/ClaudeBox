@@ -138,7 +138,7 @@ public sealed class StatusTests
     {
         const string json = """{"pid":1,"sessionId":"x","procStart":"134373210211466180","status":"waiting","waitingFor":"input needed","statusUpdatedAt":1798713433818}""";
         var started = DateTimeOffset.FromFileTime(134373210211466180);
-        Assert.Equal(new ClaudeStatus("waiting", "input needed", DateTimeOffset.FromUnixTimeMilliseconds(1798713433818)), RunningClaude.ParseStatus(json, started));
+        Assert.Equal(new ClaudeStatus("waiting", "input needed", DateTimeOffset.FromUnixTimeMilliseconds(1798713433818)) { SessionId = "x" }, RunningClaude.ParseStatus(json, started));
         Assert.Null(RunningClaude.ParseStatus(json, started.AddMinutes(1)));
         Assert.Null(RunningClaude.ParseStatus("""{"pid":1,"sessionId":"x"}""", started));
         Assert.Null(RunningClaude.ParseStatus("{", started));

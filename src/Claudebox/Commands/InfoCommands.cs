@@ -23,6 +23,10 @@ internal static class InfoCommands
 
         var number = sessions.IndexOf(s) + 1;
         Row("Name", s.Name);
+        if (s.About is { } about)
+            Row("About", about);
+        if (s.Issue is { } issue)
+            Row("Issue", issue);
         Row("Number", $"{number} (id {s.ShortId})");
         Row("Status", status + (ProcessLiveness.IsAlive(s) ? $" (pid {s.Pid})" : ""));
         if (ProcessLiveness.IsAlive(s))

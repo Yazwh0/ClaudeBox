@@ -6,7 +6,8 @@ namespace Claudebox.Live;
 
 /// <summary>
 /// Runs in a session's own cb for as long as Claude does. It follows what Claude is doing, to keep the
-/// tab's title right between hooks and to tell you when the session needs you.
+/// tab's title right between hooks, to tell you when the session needs you, and to take on a new name
+/// you give it with /rename.
 /// </summary>
 internal sealed class Watcher : IDisposable
 {
@@ -21,6 +22,7 @@ internal sealed class Watcher : IDisposable
     private SessionRecord? _record;
     private DateTime _recordWritten;
     private string? _alertedFor;
+    private readonly Renames _renames = new();
 
     public Watcher(SessionStore store, string id, Config config)
     {
@@ -71,6 +73,11 @@ internal sealed class Watcher : IDisposable
             return;
 
         var claude = RunningClaude.StatusOf(pid, started);
+        if (_renames.Next(claude) is { } renamed)
+        {
+            _store.Update(file => Renames.Apply(file, _id, renamed));
+            return; // and use it next time
+        }
         var (status, _) = ProcessLiveness.Check(record, claude);
 
         // Hooks set it too, but not everything has one, and they can only go by what they've been told.

@@ -11,7 +11,7 @@ if (args is [Claudebox.Launch.StatusLine.Argument])
     return UsageCommand.Handle();
 
 var hereOption = new Option<bool>("--here") { Description = "Run in this tab instead of opening a new one (keeps this tab's colours)" };
-var sessionArgument = new Argument<string>("session") { Description = "Session name, number from 'cb ls', or id prefix" };
+var sessionArgument = new Argument<string>("session") { Description = "Session name, number from 'cb ls', or id prefix; or . for the session you're in" };
 
 // new
 var newName = new Argument<string>("name") { Description = "Name for the session (shown as the tab title)" };
@@ -23,6 +23,8 @@ var newResumeExisting = new Option<bool>("--resume-existing") { Description = "S
 var newReplace = new Option<bool>("--replace") { Description = "Same as --on-clash replace" };
 var newRenamePattern = new Option<string?>("--rename-pattern") { Description = "Pattern for a free name, e.g. \"{name} {n}\"" };
 var newWorktree = new Option<bool>("--worktree") { Description = "Give it its own copy of the git repository to work in, so sessions don't get in each other's way" };
+var aboutOption = new Option<string?>("--about") { Description = "A description, for you rather than Claude" };
+var issueOption = new Option<string?>("--issue") { Description = "The issue it's for: a link, owner/repo#12, or #12 in this folder's GitHub repository" };
 var newClaudeArgs = new Argument<string[]>("claude-args")
 {
     Description = "Extra arguments for claude, after --",
@@ -30,7 +32,7 @@ var newClaudeArgs = new Argument<string[]>("claude-args")
 };
 var newCommand = new Command("new", "Start a new named Claude session")
 {
-    newName, newDir, newWork, newColour, hereOption, newOnClash, newResumeExisting, newReplace, newRenamePattern, newWorktree, newClaudeArgs,
+    newName, newDir, newWork, newColour, hereOption, newOnClash, newResumeExisting, newReplace, newRenamePattern, newWorktree, aboutOption, issueOption, newClaudeArgs,
 };
 newCommand.SetAction(r =>
 {
@@ -41,7 +43,8 @@ newCommand.SetAction(r =>
 
     return SessionCommands.New(new NewOptions(
         r.GetValue(newName)!, r.GetValue(newDir), r.GetValue(newWork), r.GetValue(newColour), r.GetValue(hereOption),
-        r.GetValue(newClaudeArgs) ?? [], onClash, r.GetValue(newRenamePattern), r.GetValue(newWorktree)));
+        r.GetValue(newClaudeArgs) ?? [], onClash, r.GetValue(newRenamePattern), r.GetValue(newWorktree),
+        r.GetValue(aboutOption), r.GetValue(issueOption)));
 });
 
 // resume
@@ -117,9 +120,11 @@ var setName = new Option<string?>("--name", "-n") { Description = "New name" };
 var setWork = new Option<string?>("--work", "-w") { Description = "Work type from config.json (brings its colour and scheme)" };
 var setColour = new Option<string?>("--colour", "--color") { Description = "Tab colour (#RRGGBB or a name), or none" };
 var setScheme = new Option<string?>("--scheme") { Description = "Windows Terminal colour scheme, or none" };
-var setCommand = new Command("set", "Change a session's name, work type, colour or scheme") { sessionArgument, setName, setWork, setColour, setScheme };
+var setAbout = new Option<string?>("--about") { Description = "A description, for you rather than Claude, or none" };
+var setIssue = new Option<string?>("--issue") { Description = "The issue it's for: a link, owner/repo#12, or #12 in the session's GitHub repository; or none" };
+var setCommand = new Command("set", "Change a session's name, description, issue, work type, colour or scheme") { sessionArgument, setName, setAbout, setIssue, setWork, setColour, setScheme };
 setCommand.SetAction(r => SessionCommands.Set(r.GetValue(sessionArgument)!,
-    new SessionChanges(r.GetValue(setName), r.GetValue(setWork), r.GetValue(setColour), r.GetValue(setScheme))));
+    new SessionChanges(r.GetValue(setName), r.GetValue(setWork), r.GetValue(setColour), r.GetValue(setScheme), r.GetValue(setAbout), r.GetValue(setIssue))));
 
 // rename
 var renameNewName = new Argument<string>("new-name");

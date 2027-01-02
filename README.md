@@ -27,7 +27,7 @@ cb restore                          after a reboot, reopen what was running
 
 `cb -?` shows every command with examples; `cb <command> -?` shows all of a command's options.
 
-Sessions can be given by name, the start of a name, their number in `cb ls`, or the start of their id. Commands that launch Claude open a new tab in the current Windows Terminal window; add `--here` to use the current tab instead. A `--here` session keeps the current tab's colours: Windows Terminal can't change a tab's colour or scheme once it's open, so only the title is set.
+Sessions can be given by name, the start of a name, their number in `cb ls`, or the start of their id. Inside a session, `.` is that session. Commands that launch Claude open a new tab in the current Windows Terminal window; add `--here` to use the current tab instead. A `--here` session keeps the current tab's colours: Windows Terminal can't change a tab's colour or scheme once it's open, so only the title is set.
 
 ## Commands
 
@@ -50,6 +50,8 @@ Starts a new named session. Anything after `--` is passed to `claude`, e.g. `cb 
 | `--colour <colour>` | Tab colour, overriding the work type's (`--color` works too) |
 | `--here` | Run in this tab |
 | `--worktree` | Give the session its own copy of the git repository |
+| `--about <text>` | A description, to remind you what it's for. Claude isn't told it |
+| `--issue <issue>` | The issue it's for: a link to any tracker, `owner/repo#12`, or `#12` if the folder's `origin` is on GitHub |
 | `--on-clash <action>` | If the name is taken: `ask`, `resume`, `replace`, `rename` or `fail` |
 | `--resume-existing` | Same as `--on-clash resume` |
 | `--replace` | Same as `--on-clash replace` |
@@ -82,9 +84,11 @@ Hover over a session and click it to go to its tab, or to resume it if it isn't 
 | `S` | Send the session a prompt, or queue one (see [`cb send`](#cb-send-session-prompt)). Pasting several lines works |
 | `V` | Read back through the conversation |
 | `/` | Search every conversation, and open one (see [`cb search`](#cb-search-words)) |
-| `N` | Start a new session: pick its name (or leave it empty for the default), folder (the one you ran `cb dash` in to begin with) and work type, and whether it gets its own copy of the repository, which it does unless you say otherwise if another running session is using that one |
+| `N` | Start a new session: pick its name (or leave it empty for the default), description and issue if it has them, folder (the one you ran `cb dash` in to begin with) and work type, and whether it gets its own copy of the repository, which it does unless you say otherwise if another running session is using that one |
 | `R` | Reopen interrupted sessions, like `cb restore` |
 | `D` | Forget a session that isn't running, after asking; its transcript is kept |
+| `E` | Change the session's name, description or issue |
+| `O` | Open the session's issue in your browser (or click it in the details) |
 | `L` | Lock the session, or unlock it (see [`cb lock`](#cb-lock-session)); locked ones have a `§` |
 | `A` | Show sessions closed more than two weeks ago too, or stop |
 | `Q` or Esc | Quit |
@@ -161,7 +165,7 @@ Lists sessions with their work type (in its colour), status, how long ago they w
 
 ### `cb info <session>`
 
-Shows everything about a session: its status and pid, what it's asking, how full its context is, its git branch and pull request, which other sessions are working on the same files, the conversation's title, work type, colour, folder, Claude's session ID (and earlier ones from before a `/clear`), where its transcript is, the Claude arguments it gets and where each comes from, and when it was created, last active and closed.
+Shows everything about a session: its description and issue, its status and pid, what it's asking, how full its context is, its git branch and pull request, which other sessions are working on the same files, the conversation's title, work type, colour, folder, Claude's session ID (and earlier ones from before a `/clear`), where its transcript is, the Claude arguments it gets and where each comes from, and when it was created, last active and closed.
 
 ### `cb doctor`
 
@@ -190,9 +194,15 @@ Changes a session's details. A new name shows in an open session's tab straight 
 | Option | |
 | --- | --- |
 | `-n`, `--name <name>` | New name |
+| `--about <text>` | A description, or `none` |
+| `--issue <issue>` | The issue it's for, given as for [`cb new`](#cb-new-name----claude-args), or `none` |
 | `-w`, `--work <type>` | Work type; brings that type's colour and scheme |
 | `--colour <colour>` | Tab colour, or `none` |
 | `--scheme <scheme>` | Windows Terminal colour scheme, or `none` |
+
+You can also do it from inside a session, where `.` is the session you're in: type `! cb set . --about "token refresh"`, or ask Claude to. The dashboard shows changes straight away, and `cb ls` shows descriptions and issues if any session has one.
+
+Renaming a session in Claude with `/rename` renames it in cb too. If another session already has that name, it gets a number on the end.
 
 ### `cb rename <session> <new name>`
 

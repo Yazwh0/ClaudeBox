@@ -39,7 +39,7 @@ internal static class DashboardView
         {
             var height = spare - moreDetails >= listRows ? moreDetails : details;
             bottom -= height + 1;
-            Details(canvas, state, left, width, bottom + 1, height);
+            Details(canvas, state, hits, left, width, bottom + 1, height);
         }
         List(canvas, state, hits, left, width, top, bottom - 1);
 
@@ -172,6 +172,10 @@ internal static class DashboardView
             columns.Add((Column.Background, Math.Max(10, backgroundWidth)));
         if (state.Rows.Any(r => r.Expiry is not null))
             columns.Add((Column.Expires, 7));
+        if (Widest(r => r.Session.About?.Length ?? 0) is var aboutWidth and > 0)
+            columns.Add((Column.About, Math.Clamp(aboutWidth, 5, 50)));
+        if (Widest(r => Issue(r).Length) is var issueWidth and > 0)
+            columns.Add((Column.Issue, Math.Clamp(issueWidth, 5, 30)));
         if (Widest(r => Branch(r).Length) is var branchWidth and > 0)
             columns.Add((Column.Branch, Math.Max(6, branchWidth)));
         if (Widest(r => Facts(r)?.PullRequest?.Short.Length ?? 0) is var prWidth and > 0)
@@ -223,9 +227,9 @@ internal static class DashboardView
 
             canvas.Text(left + 2, y, $"{row.Number,2}", dim);
             canvas.Text(left + 6, y, Icon(row), statusColour);
+            hits.Add(new Hit(left, y, width, 1, new Target(Act.Open, session.Id)));
             foreach (var slot in slots)
                 Value(row, slot.Column, left + 9 + slot.X, y, slot.Width, isSelected, statusColour, dim);
-            hits.Add(new Hit(left, y, width, 1, new Target(Act.Open, session.Id)));
         }
 
         // The edges to drag. The one you're on shows all the way down.
@@ -249,6 +253,7 @@ internal static class DashboardView
         int Widest(Func<SessionRow, int> length) => state.Rows.Max(length);
         FolderFacts? Facts(SessionRow row) => state.Folders.GetValueOrDefault(row.Session.Folder);
         string Branch(SessionRow row) => Facts(row) is { } facts ? Canvas.Clean(facts.Branch + facts.Git?.Marks) : "";
+        string Issue(SessionRow row) => row.Session.Issue is { } issue ? Canvas.Clean(IssueLink.Short(issue)) : "";
         int? Context(SessionRow row) => state.Usage.GetValueOrDefault(row.Session.Id)?.Context;
 
         void Value(SessionRow row, Column column, int x, int y, int room, bool isSelected, Rgb statusColour, Rgb dim)
@@ -280,6 +285,14 @@ internal static class DashboardView
                     break;
                 case Column.Expires when row.Expiry is { } expiry:
                     Put(expiry.Text(state.Now), ExpiryColour(expiry, state.Now) ?? dim);
+                    break;
+                case Column.About:
+                    Put(Canvas.Clean(session.About ?? ""), isSelected ? Theme.Bright : row.Alive ? Theme.Text : Theme.Dim);
+                    break;
+                case Column.Issue when Issue(row) is { Length: > 0 } issue:
+                    var open = new Target(Act.OpenIssue, session.Id);
+                    Put(issue, state.Hover == open ? Theme.Magenta : isSelected ? Theme.Bright : row.Alive ? Theme.Cyan : dim);
+                    hits.Add(new Hit(x, y, Math.Min(issue.Length, room), 1, open));
                     break;
                 case Column.Branch:
                     // Amber when another running session could be changing the same files.
@@ -350,13 +363,13 @@ internal static class DashboardView
     private static Rgb Pulse(Rgb colour, DashboardState state) =>
         state.Animating ? Rgb.Lerp(colour, Theme.Back, 0.25 + 0.25 * Math.Sin(state.Frame * 0.5)) : colour;
 
-    private static void Details(Canvas canvas, DashboardState state, int left, int width, int top, int height)
+    private static void Details(Canvas canvas, DashboardState state, List<Hit> hits, int left, int width, int top, int height)
     {
         if (state.Selected is not { } row)
             return;
         var s = row.Session;
         var inner = width - 4;
-        Box(canvas, left, top, width, height, Canvas.Fit(Canvas.Clean(s.Name), inner - 6), Rgb.Parse(s.Colour) ?? Theme.Violet);
+        Box(canvas, left, top, width, height, Canvas.Fit(Canvas.Clean(s.About is null ? s.Name : $"{s.Name}: {s.About}"), inner - 6), Rgb.Parse(s.Colour) ?? Theme.Violet);
 
         var folder = state.Folders.GetValueOrDefault(s.Folder);
         var branch = folder?.Git?.Sentence ?? folder?.Branch;
@@ -364,7 +377,17 @@ internal static class DashboardView
         var facts = (s.Locked ? "§ locked · " : "") + $"active {TimeText.Ago(s.LastActiveAt, state.Now)} · started {TimeText.Ago(s.CreatedAt, state.Now)}"
             + (state.Usage.GetValueOrDefault(s.Id) is { Context: { } context } usage ? $" · context {context}%{(usage.ContextSize is { } size ? $" of {size / 1000}k" : "")}" : "")
             + (row.Alive ? $" · pid {s.Pid}" : "") + $" · {s.SessionId}";
-        canvas.Text(left + 2, top + 2, Canvas.Fit(facts, inner), Theme.Dim);
+        var factsAt = 0;
+        if (s.Issue is { } issue)
+        {
+            var target = new Target(Act.OpenIssue, null, ButtonIndex - 1);
+            var link = Canvas.Fit(Canvas.Clean(IssueLink.Short(issue)), inner / 2);
+            canvas.Text(left + 2, top + 2, link, state.Hover == target ? Theme.Bright : Theme.Cyan);
+            hits.Add(new Hit(left + 2, top + 2, link.Length, 1, target));
+            factsAt = link.Length;
+            facts = " · " + facts;
+        }
+        canvas.Text(left + 2 + factsAt, top + 2, Canvas.Fit(facts, inner - factsAt), Theme.Dim);
 
         if (row.Alive && s.Background.Count > 0)
             canvas.Text(left + 2, top + height - 1, $" {Canvas.Fit(Canvas.Clean("running: " + string.Join(" · ", s.Background)), inner - 6)} ", Theme.Good, Theme.Back);
@@ -444,12 +467,16 @@ internal static class DashboardView
             Button("S", short_ ? "send" : "send prompt", Act.Send);
         if (state.Selected?.Session.TranscriptPath is not null)
             Button("V", short_ ? "read" : "read back", Act.Read);
+        if (state.Selected?.Session.Issue is not null)
+            Button("O", short_ ? "issue" : "open issue", Act.OpenIssue);
         Button("N", short_ ? "new" : "new session", Act.New);
         Button("/", "search", Act.Search);
         if (state.Rows.Any(r => r.Status == SessionStatus.Interrupted))
             Button("R", short_ ? "restore" : "restore interrupted", Act.Restore);
         if (state.Selected is { Alive: false, Session.Locked: false })
             Button("D", "forget", Act.Remove);
+        if (state.Selected is not null)
+            Button("E", "edit", Act.Edit);
         if (state.Selected is { } chosen)
             Button("L", chosen.Session.Locked ? "unlock" : "lock", Act.Lock);
         Button("A", state.ShowAll ? "recent" : "all", Act.ToggleAll);
@@ -479,7 +506,7 @@ internal static class DashboardView
     private static void Form(Canvas canvas, NewSessionForm form, DashboardState state, List<Hit> hits)
     {
         var width = Math.Min(72, canvas.Width - 4);
-        const int height = 11;
+        const int height = 13;
         var left = (canvas.Width - width) / 2;
         var top = Math.Max(0, (canvas.Height - height) / 2);
         // A drop shadow, as it should be.
@@ -493,18 +520,20 @@ internal static class DashboardView
         var x0 = left + 3 + label;
         var fieldWidth = width - label - 6;
         Field(NewSessionForm.NameField, top + 2, "name", form.Name, form.DefaultName);
-        Field(NewSessionForm.FolderField, top + 3, "folder", form.Folder);
+        Field(NewSessionForm.AboutField, top + 3, "about", form.About, "what it's for, if you like");
+        Field(NewSessionForm.IssueField, top + 4, "issue", form.Issue, "a link, owner/repo#12 or #12, if there is one");
+        Field(NewSessionForm.FolderField, top + 5, "folder", form.Folder);
 
         // Folders already in use, a click away.
         var at = x0;
         for (var i = 0; i < form.Folders.Count; i++)
         {
             var folder = Path.GetFileName(Path.TrimEndingDirectorySeparator(form.Folders[i])) is { Length: > 0 } n ? n : form.Folders[i];
-            if (!Chip(top + 4, Canvas.Clean(folder), new Target(Act.FormFolder, null, i), false, Theme.Dim))
+            if (!Chip(top + 6, Canvas.Clean(folder), new Target(Act.FormFolder, null, i), false, Theme.Dim))
                 break;
         }
 
-        canvas.Text(left + 3, top + 6, "work", form.Field == NewSessionForm.WorkField ? Theme.Cyan : Theme.Dim);
+        canvas.Text(left + 3, top + 8, "work", form.Field == NewSessionForm.WorkField ? Theme.Cyan : Theme.Dim);
         at = x0;
         // Start from later on if the chosen one wouldn't fit.
         var first = 0;
@@ -513,20 +542,20 @@ internal static class DashboardView
         for (var i = first; i < form.Works.Count; i++)
         {
             var colour = Rgb.Parse(state.WorkColours.GetValueOrDefault(form.Works[i])) ?? Theme.Text;
-            if (!Chip(top + 6, Canvas.Clean(form.Works[i]), new Target(Act.FormWork, null, i), i == form.WorkIndex, Visible(colour, true)))
+            if (!Chip(top + 8, Canvas.Clean(form.Works[i]), new Target(Act.FormWork, null, i), i == form.WorkIndex, Visible(colour, true)))
                 break;
         }
 
-        canvas.Text(left + 3, top + 7, "copy", form.Field == NewSessionForm.WorktreeField ? Theme.Cyan : Theme.Dim);
+        canvas.Text(left + 3, top + 9, "copy", form.Field == NewSessionForm.WorktreeField ? Theme.Cyan : Theme.Dim);
         at = x0;
-        Chip(top + 7, $"[{(form.Worktree ? "x" : " ")}] its own copy of the repository ({(form.IsInUse ? "it's in use" : "a git worktree")})", new Target(Act.FormWorktree),
+        Chip(top + 9, $"[{(form.Worktree ? "x" : " ")}] its own copy of the repository ({(form.IsInUse ? "it's in use" : "a git worktree")})", new Target(Act.FormWorktree),
             form.Field == NewSessionForm.WorktreeField, form.Field == NewSessionForm.WorktreeField ? Theme.Cyan : Theme.Text);
 
         at = x0;
-        Chip(top + 9, "Enter start", new Target(Act.FormStart), false, Theme.Cyan, Theme.Shadow);
-        Chip(top + 9, "Esc cancel", new Target(Act.FormCancel), false, Theme.Text, Theme.Shadow);
+        Chip(top + 11, "Enter start", new Target(Act.FormStart), false, Theme.Cyan, Theme.Shadow);
+        Chip(top + 11, "Esc cancel", new Target(Act.FormCancel), false, Theme.Text, Theme.Shadow);
         if (form.Error is { } error)
-            canvas.Text(at + 1, top + 9, Canvas.Fit(Canvas.Clean(error), left + width - 3 - at), Theme.Error);
+            canvas.Text(at + 1, top + 11, Canvas.Fit(Canvas.Clean(error), left + width - 3 - at), Theme.Error);
 
         void Field(int index, int y, string name, TextField field, string placeholder = "")
         {
