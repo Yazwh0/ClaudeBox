@@ -84,8 +84,15 @@ public sealed class TalkTests
     {
         var session = Guid.NewGuid().ToString("N");
         var status = "waiting";
-        var held = Task.Run(() => Asks.Hold(session, Make("Bash", "{}"), () => new ClaudeStatus(status, null, DateTimeOffset.Now), () => true));
-        await Task.Delay(1000);
+        // It has to have seen Claude waiting first, and can be slow to start with other tests running.
+        var seen = new TaskCompletionSource();
+        var held = Task.Run(() => Asks.Hold(session, Make("Bash", "{}"), () =>
+        {
+            var now = new ClaudeStatus(status, null, DateTimeOffset.Now);
+            seen.TrySetResult();
+            return now;
+        }, () => true));
+        await seen.Task.WaitAsync(TimeSpan.FromSeconds(20));
         Assert.False(held.IsCompleted);
         status = "busy";
         Assert.Null(await held.WaitAsync(TimeSpan.FromSeconds(5)));

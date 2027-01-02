@@ -73,7 +73,12 @@ internal static class LiveFolder
         Write(Path.Combine(For(sessionId), ReadyFile), Environment.ProcessId.ToString());
     }
 
-    public static void Close(string sessionId) => Delete(For(sessionId));
+    /// <summary>Leaves it alone if the session has already been reopened in another tab, which has it now.</summary>
+    public static void Close(string sessionId)
+    {
+        if (Read(Path.Combine(For(sessionId), ReadyFile)) == Environment.ProcessId.ToString())
+            Delete(For(sessionId));
+    }
 
     /// <summary>Whether the session's own cb is new enough to be looking in the folder.</summary>
     public static bool IsOpen(SessionRecord record) =>
