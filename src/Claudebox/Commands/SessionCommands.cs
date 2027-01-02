@@ -14,7 +14,9 @@ internal sealed record NewOptions(
     string[] ClaudeArgs,
     ClashAction? OnClash,
     string? RenamePattern,
-    bool Worktree = false);
+    bool Worktree = false,
+    string? About = null,
+    string? Issue = null);
 
 /// <summary>What `cb restore` does with sessions whose Claude transcript has gone.</summary>
 internal enum MissingAction { Fresh, Skip, Remove }
@@ -42,6 +44,10 @@ internal static class SessionCommands
 
         if (options.Worktree && Git.Root(cwd) is null)
             return Fail($"A worktree needs a git repository, and this isn't in one: {cwd}");
+
+        var issue = options.Issue is null || SessionChanges.IsCleared(options.Issue) ? null : IssueLink.Parse(options.Issue, cwd);
+        if (issue is null && options.Issue is not null && !SessionChanges.IsCleared(options.Issue))
+            return Fail(IssueLink.Help);
 
         var work = options.Work ?? config.DefaultWork;
         var workType = work is null ? null : config.FindWork(work);
@@ -102,6 +108,8 @@ internal static class SessionCommands
                 Name = name,
                 Cwd = cwd,
                 Worktree = options.Worktree ? FreeWorktree(cwd, name, file.Sessions) : null,
+                About = SessionChanges.CleanAbout(options.About),
+                Issue = issue,
                 Work = workType is null ? null : work,
                 Colour = colour is null ? null : Colours.Validate(colour),
                 Scheme = workType?.Scheme,
@@ -304,6 +312,8 @@ internal static class SessionCommands
             {
                 number = r.Number,
                 name = r.Session.Name,
+                about = r.Session.About,
+                issue = r.Session.Issue,
                 status = r.Status,
                 work = r.Session.Work,
                 colour = r.Session.Colour,
@@ -336,9 +346,11 @@ internal static class SessionCommands
         var backgroundWidth = rows.Max(r => Background(r).Length);
         var anyContext = usage.Values.Any(u => u?.Context is not null);
         var anyExpire = rows.Any(r => r.Expiry is not null);
+        var aboutWidth = rows.Max(r => About(r).Length);
+        var issueWidth = rows.Max(r => Issue(r).Length);
         var nameWidth = Math.Max(4, rows.Max(r => r.Session.Name.Length));
         var workWidth = Math.Max(4, rows.Max(r => r.Session.Work?.Length ?? 0));
-        Console.WriteLine($"{"#",3}  {"Name".PadRight(nameWidth)}  {"Work".PadRight(workWidth)}  {"Status",-12}  {"Last active",-11}  {(anyContext ? "Context  " : "")}{(backgroundWidth > 0 ? "Background".PadRight(Math.Max(10, backgroundWidth)) + "  " : "")}{(anyExpire ? "Expires  " : "")}{(anyLocked ? "Locked  " : "")}Folder");
+        Console.WriteLine($"{"#",3}  {"Name".PadRight(nameWidth)}  {"Work".PadRight(workWidth)}  {"Status",-12}  {"Last active",-11}  {(anyContext ? "Context  " : "")}{(backgroundWidth > 0 ? "Background".PadRight(Math.Max(10, backgroundWidth)) + "  " : "")}{(anyExpire ? "Expires  " : "")}{(anyLocked ? "Locked  " : "")}{(aboutWidth > 0 ? "About".PadRight(Math.Max(5, aboutWidth)) + "  " : "")}{(issueWidth > 0 ? "Issue".PadRight(Math.Max(5, issueWidth)) + "  " : "")}Folder");
         foreach (var row in rows)
         {
             var (number, s, rowStatus, _) = row;
@@ -347,12 +359,14 @@ internal static class SessionCommands
             if (useColour && s.Colour is { } colour)
                 workText = Colours.Ansi(colour) + workText + Colours.Reset;
 
-            Console.WriteLine($"{number,3}  {s.Name.PadRight(nameWidth)}  {workText}  {rowStatus,-12}  {TimeText.Ago(s.LastActiveAt, now),-11}  {(anyContext ? $"{(usage[number]?.Context is { } context ? $"{context}%" : ""),-7}  " : "")}{(backgroundWidth > 0 ? Background(row).PadRight(Math.Max(10, backgroundWidth)) + "  " : "")}{expires}{(anyLocked ? s.Locked ? "locked  " : "        " : "")}{s.Folder}");
+            Console.WriteLine($"{number,3}  {s.Name.PadRight(nameWidth)}  {workText}  {rowStatus,-12}  {TimeText.Ago(s.LastActiveAt, now),-11}  {(anyContext ? $"{(usage[number]?.Context is { } context ? $"{context}%" : ""),-7}  " : "")}{(backgroundWidth > 0 ? Background(row).PadRight(Math.Max(10, backgroundWidth)) + "  " : "")}{expires}{(anyLocked ? s.Locked ? "locked  " : "        " : "")}{(aboutWidth > 0 ? About(row).PadRight(Math.Max(5, aboutWidth)) + "  " : "")}{(issueWidth > 0 ? Issue(row).PadRight(Math.Max(5, issueWidth)) + "  " : "")}{s.Folder}");
         }
         if (Usage.Sentence(Usage.Limits(usage.Values, now)) is { } limits)
             Console.WriteLine($"\nYou've used {limits}.");
         return 0;
 
+        static string About(SessionRow row) => row.Session.About is { } about ? Notifier.Cut(about, 40) : "";
+        static string Issue(SessionRow row) => row.Session.Issue is { } issue ? IssueLink.Short(issue) : "";
         static string Background(SessionRow row) => row.Alive ? BackgroundTask.Summary(row.Session) : "";
     }
 
@@ -546,14 +560,24 @@ internal static class SessionCommands
         return config.DefaultName.Replace("{folder}", folder.Length > 0 ? folder : "session");
     }
 
-    public static int Set(string query, SessionChanges changes)
+    /// <param name="retitle">
+    /// Whether to change an open tab's title now. It means leaving this console for a moment, which the
+    /// dashboard can't do; the tab's own cb soon puts the new name up anyway.
+    /// </param>
+    public static int Set(string query, SessionChanges changes, bool retitle = true)
     {
         if (changes.IsEmpty)
-            return Fail("Nothing to change. Use --name, --work, --colour or --scheme.");
+            return Fail("Nothing to change. Use --name, --about, --issue, --work, --colour or --scheme.");
 
         var config = Config.Load();
         var store = SessionStore.Default;
         var target = SessionResolver.Resolve(store.ReadAll(), query);
+        if (changes.Issue is { } issue && !SessionChanges.IsCleared(issue))
+        {
+            if (IssueLink.Parse(issue, target.Folder) is not { } link)
+                return Fail(IssueLink.Help);
+            changes = changes with { Issue = link };
+        }
         if (store.Update(file => changes.ApplyTo(file, target.Id, config)) is { } error)
             return Fail(error);
 
@@ -561,8 +585,8 @@ internal static class SessionCommands
         var alive = ProcessLiveness.IsAlive(updated);
         // Windows Terminal can't recolour an open tab, but its title can change now. Adopted sessions
         // running outside cb have no cb tab to retitle.
-        var retitle = alive && changes.Name is not null && updated.ConsolePid is not null;
-        var nameWaits = alive && changes.Name is not null && !retitle;
+        var hasTab = alive && changes.Name is not null && updated.ConsolePid is not null;
+        var nameWaits = alive && changes.Name is not null && !hasTab;
         var coloursWait = alive && (changes.Work ?? changes.Colour ?? changes.Scheme) is not null;
         Console.WriteLine($"Updated '{updated.Name}'." +
             (nameWaits ? " Its tab changes next time it's opened."
@@ -570,7 +594,7 @@ internal static class SessionCommands
             : ""));
 
         // Last, as it briefly leaves this console; the next hook would put the new name up anyway.
-        if (retitle)
+        if (hasTab && retitle)
         {
             try
             {

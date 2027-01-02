@@ -188,6 +188,25 @@ public sealed class DashboardTests : IDisposable
     }
 
     [Fact]
+    public void Draw_DetailsHaveTheDescriptionAndIssue()
+    {
+        var row = Row(1, "Login");
+        (row.Session.About, row.Session.Issue) = ("token refresh", "https://github.com/a/b/issues/12");
+        var state = State(row);
+        var canvas = new Canvas(120, 40, Theme.Back);
+        var hits = DashboardView.Draw(canvas, state);
+
+        var lines = Enumerable.Range(0, 40).Select(y => string.Concat(Enumerable.Range(0, 120).Select(x => canvas[x, y].Char))).ToList();
+        Assert.Contains(lines, l => l.Contains(" Login: token refresh "));
+        var link = hits.Single(h => h.Target.Act == Act.OpenIssue && h.Target.Id is not null);
+        Assert.Equal("a/b#12", lines[link.Y].Substring(link.X, link.Width));
+        Assert.Contains("token refresh", lines[link.Y]);
+        var inDetails = hits.Single(h => h.Target is { Act: Act.OpenIssue, Id: null, Index: not DashboardView.ButtonIndex });
+        Assert.Equal("a/b#12", lines[inDetails.Y].Substring(inDetails.X, inDetails.Width));
+        Assert.Contains(hits, h => h.Target.Act == Act.Edit);
+    }
+
+    [Fact]
     public void Form_NameStartsEmptyAndFallsBackToTheDefault()
     {
         var form = new NewSessionForm("Claude 2", @"C:\src", ["general"], null, []);

@@ -1,5 +1,6 @@
 using Claudebox.Launch;
 using Claudebox.Live;
+using Claudebox.Registry;
 using Claudebox.Terminal;
 
 namespace Claudebox.Dashboard;
@@ -47,15 +48,18 @@ internal abstract class Popup
         }
     }
 
-    protected static void Field(Canvas canvas, int x, int y, int width, TextField field)
+    protected static void Field(Canvas canvas, int x, int y, int width, TextField field, bool active = true, string placeholder = "")
     {
-        var back = new Rgb(40, 30, 70);
+        var back = active ? new Rgb(40, 30, 70) : new Rgb(24, 20, 40);
         canvas.Fill(x, y, width, 1, back);
         // Scrolls sideways to keep the cursor in view.
         var from = Math.Max(0, field.Cursor - width + 1);
         var text = field.Text[from..];
         canvas.Text(x, y, Canvas.Fit(Canvas.Clean(text), width), Theme.Bright, back);
-        canvas.Put(x + field.Cursor - from, y, canvas[x + field.Cursor - from, y].Char, Theme.Back, Theme.Cyan);
+        if (field.Text.Length == 0)
+            canvas.Text(x, y, Canvas.Fit(placeholder, width), Theme.Dim, back);
+        if (active)
+            canvas.Put(x + field.Cursor - from, y, canvas[x + field.Cursor - from, y].Char, Theme.Back, Theme.Cyan);
     }
 }
 
@@ -255,6 +259,72 @@ internal sealed class AnswerPopup(string session, Ask ask, Action<string> answer
     {
         Closed = true;
         answer(reply);
+    }
+}
+
+/// <summary>Changes a session's name, description and issue.</summary>
+/// <param name="save">Returns what's wrong, or null if it worked.</param>
+internal sealed class EditPopup(SessionRecord session, Func<SessionChanges, string?> save) : Popup
+{
+    private const int Go = 1000, Close = 1001;
+    private static readonly (string Label, string Placeholder)[] Labels =
+        [("name", ""), ("about", "what it's for"), ("issue", "a link, owner/repo#12 or #12")];
+
+    private readonly TextField[] _fields = [new(session.Name), new(session.About ?? ""), new(session.Issue ?? "")];
+    private int _field;
+    private string? _error;
+
+    public override void Draw(Canvas canvas, DashboardState state, List<Hit> hits)
+    {
+        const int height = 9, label = 8;
+        var width = Math.Min(100, canvas.Width - 4);
+        if (width < 40 || canvas.Height < height)
+        {
+            canvas.Text(0, 0, Canvas.Fit("Make me bigger to edit this", canvas.Width), Theme.Hot, Theme.Back);
+            return;
+        }
+        var (left, top) = Frame(canvas, width, height, $"edit {session.Name}", Theme.Cyan);
+        for (var i = 0; i < _fields.Length; i++)
+        {
+            canvas.Text(left + 3, top + 2 + i, Labels[i].Label, i == _field ? Theme.Cyan : Theme.Dim);
+            Field(canvas, left + 3 + label, top + 2 + i, width - 6 - label, _fields[i], i == _field, Labels[i].Placeholder);
+            hits.Add(new Hit(left + 3, top + 2 + i, width - 6, 1, new Target(Act.Popup, null, i)));
+        }
+        if (_error is { } error)
+            canvas.Text(left + 3, top + 5, Canvas.Fit(Canvas.Clean(error), width - 6), Theme.Error);
+        Buttons(canvas, state, hits, left + 3, top + height - 2, width - 6, ("Enter save", Go), ("Esc cancel", Close));
+    }
+
+    public override void Handle(KeyInput key)
+    {
+        switch (key.Key)
+        {
+            case Key.Enter: Click(Go); break;
+            case Key.Escape: Click(Close); break;
+            case Key.Tab or Key.Down: _field = (_field + 1) % _fields.Length; break;
+            case Key.BackTab or Key.Up: _field = (_field + _fields.Length - 1) % _fields.Length; break;
+            default:
+                _error = null;
+                _fields[_field].Handle(key);
+                break;
+        }
+    }
+
+    public override void Click(int index)
+    {
+        if (index == Close)
+            Closed = true;
+        else if (index != Go)
+            _field = index;
+        else
+        {
+            // Only what's different, so it can't undo a change made somewhere else meanwhile.
+            var changes = new SessionChanges(Name: Changed(0, session.Name), About: Changed(1, session.About), Issue: Changed(2, session.Issue));
+            _error = changes.IsEmpty ? null : save(changes);
+            Closed = _error is null;
+        }
+
+        string? Changed(int field, string? before) => _fields[field].Text.Trim() is var now && now != (before ?? "") ? now : null;
     }
 }
 

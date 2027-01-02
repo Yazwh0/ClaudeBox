@@ -2,10 +2,14 @@ using Claudebox.Terminal;
 
 namespace Claudebox.Registry;
 
-/// <summary>Changes for `cb set`. Null means leave as is; "none" clears a colour or scheme.</summary>
-internal sealed record SessionChanges(string? Name = null, string? Work = null, string? Colour = null, string? Scheme = null)
+/// <summary>
+/// Changes for `cb set`. Null means leave as is; "none" clears a colour, scheme, description or issue.
+/// The issue is a link by now (see IssueLink).
+/// </summary>
+internal sealed record SessionChanges(string? Name = null, string? Work = null, string? Colour = null, string? Scheme = null,
+    string? About = null, string? Issue = null)
 {
-    public bool IsEmpty => Name is null && Work is null && Colour is null && Scheme is null;
+    public bool IsEmpty => Name is null && Work is null && Colour is null && Scheme is null && About is null && Issue is null;
 
     /// <summary>Applies the changes to one record in the file; returns an error message, or null on success.</summary>
     public string? ApplyTo(SessionFile file, string id, Config config)
@@ -37,9 +41,19 @@ internal sealed record SessionChanges(string? Name = null, string? Work = null, 
             record.Colour = IsNone(Colour) ? null : Colours.Validate(Colour);
         if (Scheme is not null)
             record.Scheme = IsNone(Scheme) ? null : Scheme;
+        if (About is not null)
+            record.About = CleanAbout(About);
+        if (Issue is not null)
+            record.Issue = IsCleared(Issue) ? null : Issue;
 
         return null;
     }
+
+    /// <summary>A description on one line, or null if there isn't one.</summary>
+    public static string? CleanAbout(string? about) =>
+        about is null || IsCleared(about) ? null : string.Join(' ', about.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    public static bool IsCleared(string value) => string.IsNullOrWhiteSpace(value) || IsNone(value.Trim());
 
     private static bool IsNone(string value) => value.Equals("none", StringComparison.OrdinalIgnoreCase);
 }

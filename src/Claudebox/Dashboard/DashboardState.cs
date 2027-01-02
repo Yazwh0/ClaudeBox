@@ -5,7 +5,7 @@ using Claudebox.Registry;
 namespace Claudebox.Dashboard;
 
 /// <summary>What a click does.</summary>
-internal enum Act { None, Open, New, Restore, Remove, Lock, ToggleAll, Quit, Yes, No, FormField, FormWork, FormFolder, FormStart, FormCancel, Resize, ToggleClouds, Answer, Send, Read, Next, Search, FormWorktree, Popup }
+internal enum Act { None, Open, New, Restore, Remove, Lock, ToggleAll, Quit, Yes, No, FormField, FormWork, FormFolder, FormStart, FormCancel, Resize, ToggleClouds, Answer, Send, Read, Next, Search, FormWorktree, Popup, Edit, OpenIssue }
 
 /// <summary>Something under the mouse: what it does, and which session, field or choice it's for.</summary>
 internal readonly record struct Target(Act Act, string? Id = null, int Index = 0);
@@ -127,10 +127,12 @@ internal sealed class TextField(string text = "")
 internal sealed class NewSessionForm(string defaultName, string folder, IReadOnlyList<string> works, string? work, IReadOnlyList<string> folders,
     Func<string, bool>? isInUse = null)
 {
-    public const int NameField = 0, FolderField = 1, WorkField = 2, WorktreeField = 3, FieldCount = 4;
+    public const int NameField = 0, AboutField = 1, IssueField = 2, FolderField = 3, WorkField = 4, WorktreeField = 5, FieldCount = 6;
 
     public string DefaultName { get; } = defaultName;
     public TextField Name { get; } = new();
+    public TextField About { get; } = new();
+    public TextField Issue { get; } = new();
     public TextField Folder { get; } = new(folder);
     public IReadOnlyList<string> Works { get; } = works;
     /// <summary>Folders other sessions use, to pick from.</summary>
@@ -179,8 +181,14 @@ internal sealed class NewSessionForm(string defaultName, string folder, IReadOnl
                 Worktree = !Worktree;
                 break;
             default:
-                if (Field is NameField or FolderField)
-                    (Field == NameField ? Name : Folder).Handle(key);
+                (Field switch
+                {
+                    NameField => Name,
+                    AboutField => About,
+                    IssueField => Issue,
+                    FolderField => Folder,
+                    _ => null,
+                })?.Handle(key);
                 break;
         }
     }

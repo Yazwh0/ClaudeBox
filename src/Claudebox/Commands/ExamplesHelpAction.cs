@@ -33,6 +33,9 @@ internal sealed class ExamplesHelpAction(SynchronousCommandLineAction standardHe
           cb restore --all                    reopen every session that isn't running
           cb restore --work hotfix            ... only one work type (--dry-run to preview)
           cb set 2 --work hotfix              change a session's name, work type, colour or scheme
+          cb set 2 --about "token refresh" --issue owner/repo#12
+                                              note what it's for (also on cb new)
+          cb set . --about "token refresh"    ... from inside the session, with ! or by asking Claude to
           cb rm "API refactor"                forget a session (its transcript is kept)
           cb rm --exited                      forget every exited or closed session
           cb rm --interrupted                 forget every interrupted session, e.g. from a closed window

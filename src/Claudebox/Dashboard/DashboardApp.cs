@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Claudebox.Commands;
 using Claudebox.Launch;
 using Claudebox.Live;
@@ -206,7 +207,7 @@ internal sealed class DashboardApp
                         _state.Move(mouse.Action == MouseAction.WheelUp ? -1 : 1);
                     return;
                 }
-                if (target is { Act: Act.Open, Id: { } id } && _state.Removing is null)
+                if (target is { Act: Act.Open or Act.OpenIssue, Id: { } id } && _state.Removing is null)
                     _state.Select(id);
                 if (mouse.Action == MouseAction.Press && target.Act == Act.Resize)
                     Grab((Column)target.Index, mouse.X);
@@ -287,6 +288,8 @@ internal sealed class DashboardApp
                     'r' => Act.Restore,
                     'd' => Act.Remove,
                     'l' => Act.Lock,
+                    'e' => Act.Edit,
+                    'o' => Act.OpenIssue,
                     'a' => Act.ToggleAll,
                     'q' => Act.Quit,
                     'c' => Act.ToggleClouds,
@@ -331,6 +334,20 @@ internal sealed class DashboardApp
                 break;
             case Act.Lock when _state.Selected is { } selected:
                 Run(() => SessionCommands.Lock(selected.Session.Id, !selected.Session.Locked));
+                break;
+            case Act.Edit when _state.Selected is { } selected:
+                _state.Popup = new EditPopup(selected.Session, changes => Run(() => SessionCommands.Set(selected.Session.Id, changes, retitle: false)));
+                break;
+            case Act.OpenIssue when _state.Selected is { } selected:
+                // It's checked when it's set too, but sessions.json can be edited by hand.
+                if (selected.Session.Issue is { } issue && IssueLink.IsLink(issue))
+                    Run(() =>
+                    {
+                        using var browser = Process.Start(new ProcessStartInfo(issue) { UseShellExecute = true });
+                        return 0;
+                    });
+                else
+                    Say($"'{selected.Session.Name}' has no issue. Press E to give it one.", error: true);
                 break;
             case Act.Yes when _state.Removing is { } removing:
                 _state.Removing = null;
@@ -468,13 +485,16 @@ internal sealed class DashboardApp
             (form.Error, form.Field) = ("That name's taken", NewSessionForm.NameField);
         else if (!Path.IsPathFullyQualified(folder) || !Directory.Exists(folder))
             (form.Error, form.Field) = ("No such folder", NewSessionForm.FolderField);
+        else if (!SessionChanges.IsCleared(form.Issue.Text) && IssueLink.Parse(form.Issue.Text, folder) is null)
+            (form.Error, form.Field) = ("Use a link or owner/repo#12", NewSessionForm.IssueField);
         else if (form.Worktree && Git.Root(folder) is null)
             (form.Error, form.Field) = ("That folder isn't in a git repository", NewSessionForm.WorktreeField);
         else
         {
             _state.Form = null;
             PrepareWindow();
-            Run(() => SessionCommands.New(new NewOptions(name, new DirectoryInfo(folder), form.Work, null, false, [], ClashAction.Fail, null, form.Worktree)));
+            Run(() => SessionCommands.New(new NewOptions(name, new DirectoryInfo(folder), form.Work, null, false, [], ClashAction.Fail, null, form.Worktree,
+                form.About.Text, form.Issue.Text)));
         }
     }
 
@@ -505,8 +525,8 @@ internal sealed class DashboardApp
         }
     }
 
-    /// <summary>Runs a cb command, showing the last thing it says on the message line.</summary>
-    private void Run(Func<int> command)
+    /// <summary>Runs a cb command, showing the last thing it says on the message line. Returns that if it failed, or else null.</summary>
+    private string? Run(Func<int> command)
     {
         var (output, error) = (Console.Out, Console.Error);
         using var text = new StringWriter();
@@ -531,8 +551,10 @@ internal sealed class DashboardApp
 
         _checked = default;
         _repaint = true;
-        if (text.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() is { } last)
+        var last = text.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
+        if (last is not null)
             Say(last, failed);
+        return failed ? last ?? "That didn't work." : null;
     }
 
     private void Say(string message, bool error)

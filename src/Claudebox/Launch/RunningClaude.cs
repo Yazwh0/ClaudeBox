@@ -7,7 +7,12 @@ namespace Claudebox.Launch;
 internal sealed record RunningSession(string SessionId, int Pid, DateTimeOffset StartedAt, string? Cwd, string? Name);
 
 /// <summary>What Claude says it's doing (idle, busy, shell or waiting), what it's waiting for, and since when.</summary>
-internal sealed record ClaudeStatus(string Status, string? WaitingFor, DateTimeOffset At);
+internal sealed record ClaudeStatus(string Status, string? WaitingFor, DateTimeOffset At)
+{
+    public string? SessionId { get; init; }
+    /// <summary>The name you've given it, with /rename or when it was started.</summary>
+    public string? Name { get; init; }
+}
 
 /// <summary>
 /// Claude Code writes ~/.claude/sessions/&lt;pid&gt;.json while it runs. That's Claude's internal
@@ -62,6 +67,10 @@ internal static class RunningClaude
         return String(doc.RootElement, "status") is { } status
             && doc.RootElement.TryGetProperty("statusUpdatedAt", out var at) && at.ValueKind == JsonValueKind.Number && at.TryGetInt64(out var time)
             ? new ClaudeStatus(status, String(doc.RootElement, "waitingFor"), DateTimeOffset.FromUnixTimeMilliseconds(time))
+            {
+                SessionId = file.Session.SessionId,
+                Name = file.Session.Name,
+            }
             : null;
     }
 

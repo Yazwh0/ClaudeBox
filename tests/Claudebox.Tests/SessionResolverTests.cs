@@ -29,6 +29,14 @@ public class SessionResolverTests
     }
 
     [Fact]
+    public void Resolve_Dot_IsTheSessionItsRunIn()
+    {
+        Assert.Same(Sessions[1], SessionResolver.Resolve(Sessions, ".", Sessions[1].Id));
+        Assert.Throws<SessionNotFoundException>(() => SessionResolver.Resolve(Sessions, ".", null));
+        Assert.Throws<SessionNotFoundException>(() => SessionResolver.Resolve(Sessions, ".", "gone"));
+    }
+
+    [Fact]
     public void Resolve_NoMatch_Throws()
     {
         Assert.Throws<SessionNotFoundException>(() => SessionResolver.Resolve(Sessions, "nothing"));
