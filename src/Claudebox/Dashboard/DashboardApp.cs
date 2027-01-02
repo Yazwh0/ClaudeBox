@@ -447,8 +447,10 @@ internal sealed class DashboardApp
                 name = NameClash.NextFreeName(name, config.NameClash.RenamePattern, names);
             var folders = _state.Rows.OrderByDescending(r => r.Session.LastActiveAt).Select(r => r.Session.Cwd)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var running = _state.Rows.Where(r => r.Alive).Select(r => Git.Root(r.Session.Folder)).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
             _state.WorkColours = config.Work.ToDictionary(w => w.Key, w => w.Value.Colour, StringComparer.OrdinalIgnoreCase);
-            _state.Form = new NewSessionForm(name, Environment.CurrentDirectory, [.. config.Work.Keys], config.DefaultWork, folders);
+            _state.Form = new NewSessionForm(name, Environment.CurrentDirectory, [.. config.Work.Keys], config.DefaultWork, folders,
+                f => Git.IsIn(CleanFolder(f), running));
         }
         catch (Exception e) when (e is ConfigException or IOException or SessionStoreException)
         {
@@ -456,13 +458,13 @@ internal sealed class DashboardApp
         }
     }
 
+    private static string CleanFolder(string typed) => Environment.ExpandEnvironmentVariables(typed.Trim().Trim('"'));
+
     private void Start(NewSessionForm form)
     {
-        var name = NameClash.CleanName(form.Name.Text);
-        var folder = Environment.ExpandEnvironmentVariables(form.Folder.Text.Trim().Trim('"'));
-        if (name.Length == 0)
-            (form.Error, form.Field) = ("It needs a name", NewSessionForm.NameField);
-        else if (_state.Rows.Any(r => r.Session.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        var name = form.ChosenName;
+        var folder = CleanFolder(form.Folder.Text);
+        if (_state.Rows.Any(r => r.Session.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
             (form.Error, form.Field) = ("That name's taken", NewSessionForm.NameField);
         else if (!Path.IsPathFullyQualified(folder) || !Directory.Exists(folder))
             (form.Error, form.Field) = ("No such folder", NewSessionForm.FolderField);

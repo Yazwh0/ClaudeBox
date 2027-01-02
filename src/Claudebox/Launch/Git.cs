@@ -59,6 +59,10 @@ internal static class Git
         return null;
     }
 
+    /// <summary>Whether a folder, which might still be being typed, is in one of these working trees.</summary>
+    public static bool IsIn(string folder, IReadOnlySet<string> roots) =>
+        Path.IsPathFullyQualified(folder) && Root(folder) is { } root && roots.Contains(Path.TrimEndingDirectorySeparator(root));
+
     public static GitState? State(string folder) =>
         // Without taking the index's lock, which could make something Claude is doing fail.
         Programs.Read("git", folder, TimeSpan.FromSeconds(20), "--no-optional-locks", "status", "--porcelain=v2", "--branch") is { } output ? Parse(output) : null;

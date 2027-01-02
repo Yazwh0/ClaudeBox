@@ -492,7 +492,7 @@ internal static class DashboardView
         const int label = 9;
         var x0 = left + 3 + label;
         var fieldWidth = width - label - 6;
-        Field(NewSessionForm.NameField, top + 2, "name", form.Name);
+        Field(NewSessionForm.NameField, top + 2, "name", form.Name, form.DefaultName);
         Field(NewSessionForm.FolderField, top + 3, "folder", form.Folder);
 
         // Folders already in use, a click away.
@@ -519,7 +519,7 @@ internal static class DashboardView
 
         canvas.Text(left + 3, top + 7, "copy", form.Field == NewSessionForm.WorktreeField ? Theme.Cyan : Theme.Dim);
         at = x0;
-        Chip(top + 7, $"[{(form.Worktree ? "x" : " ")}] its own copy of the repository (a git worktree)", new Target(Act.FormWorktree),
+        Chip(top + 7, $"[{(form.Worktree ? "x" : " ")}] its own copy of the repository ({(form.IsInUse ? "it's in use" : "a git worktree")})", new Target(Act.FormWorktree),
             form.Field == NewSessionForm.WorktreeField, form.Field == NewSessionForm.WorktreeField ? Theme.Cyan : Theme.Text);
 
         at = x0;
@@ -528,7 +528,7 @@ internal static class DashboardView
         if (form.Error is { } error)
             canvas.Text(at + 1, top + 9, Canvas.Fit(Canvas.Clean(error), left + width - 3 - at), Theme.Error);
 
-        void Field(int index, int y, string name, TextField field)
+        void Field(int index, int y, string name, TextField field, string placeholder = "")
         {
             var active = form.Field == index;
             canvas.Text(left + 3, y, name, active ? Theme.Cyan : Theme.Dim);
@@ -538,6 +538,8 @@ internal static class DashboardView
             var from = Math.Max(0, field.Cursor - fieldWidth + 1);
             var text = field.Text[from..];
             canvas.Text(x0, y, Canvas.Clean(text.Length > fieldWidth ? text[..fieldWidth] : text), Theme.Bright, back);
+            if (field.Text.Length == 0)
+                canvas.Text(x0, y, Canvas.Fit(Canvas.Clean(placeholder), fieldWidth), Theme.Dim, back);
             if (active)
             {
                 var cursor = x0 + field.Cursor - from;

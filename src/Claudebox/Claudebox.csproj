@@ -30,9 +30,10 @@
     <None Include="..\..\NOTICE.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
-  <!-- Anthropic's Claude icon: only for the Windows Terminal profile cb adds (see ProfileFragment and NOTICE.md). -->
+  <!-- Anthropic's Claude icon, and a brighter copy for the dashboard: only for the Windows Terminal profiles cb adds (see ProfileFragment and NOTICE.md). -->
   <ItemGroup>
     <None Include="Assets\claude.ico" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\claude-dash.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

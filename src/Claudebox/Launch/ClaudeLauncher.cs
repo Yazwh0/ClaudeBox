@@ -103,8 +103,17 @@ internal sealed class ClaudeLauncher(SessionStore store, Config config)
         return args;
     }
 
-    private void MarkInterrupted(string id) => store.UpdateRecord(id, r =>
+    /// <summary>
+    /// This tab takes a few seconds to finish after Claude exits, and the session can be reopened in
+    /// another before then. Then it's the other tab's, and mustn't be marked as ended.
+    /// </summary>
+    private static bool IsReopened(SessionRecord record) =>
+        record.ConsolePid != Environment.ProcessId && ProcessLiveness.IsAlive(record);
+
+    internal void MarkInterrupted(string id) => store.UpdateRecord(id, r =>
     {
+        if (IsReopened(r))
+            return;
         r.Status = SessionStatus.Interrupted;
         r.StatusAt = DateTimeOffset.Now;
         r.ClearBackground();
@@ -113,8 +122,10 @@ internal sealed class ClaudeLauncher(SessionStore store, Config config)
         r.TranscriptPath = Transcripts.Find(r.SessionId, r.TranscriptPath);
     });
 
-    private void MarkClosed(string id, string status) => store.UpdateRecord(id, r =>
+    internal void MarkClosed(string id, string status) => store.UpdateRecord(id, r =>
     {
+        if (IsReopened(r))
+            return;
         r.Open = false;
         // StatusAt too, so an async hook still finishing can't bring back the old status.
         r.Status = status;
