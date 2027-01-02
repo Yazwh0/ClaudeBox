@@ -188,9 +188,55 @@ public sealed class DashboardTests : IDisposable
     }
 
     [Fact]
+    public void Form_NameStartsEmptyAndFallsBackToTheDefault()
+    {
+        var form = new NewSessionForm("Claude 2", @"C:\src", ["general"], null, []);
+        Assert.Equal(("", "Claude 2"), (form.Name.Text, form.ChosenName));
+
+        form.Handle(new KeyInput(Key.None, ' '));
+        Assert.Equal("Claude 2", form.ChosenName);
+        form.Handle(new KeyInput(Key.None, 'x'));
+        Assert.Equal("x", form.ChosenName);
+    }
+
+    [Fact]
+    public void Form_GetsItsOwnCopyOfARepositoryInUseUntilYouChoose()
+    {
+        var form = new NewSessionForm("a", "used", [], null, [], f => f == "used");
+        Assert.True(form.Worktree);
+        form.Folder.Set("free");
+        Assert.False(form.Worktree);
+
+        form.Folder.Set("used");
+        form.Worktree = false;
+        Assert.False(form.Worktree);
+        form.Worktree = true;
+        form.Folder.Set("free");
+        Assert.True(form.Worktree);
+    }
+
+    [Fact]
+    public void Git_IsIn_OnlyTheSameWorkingTree()
+    {
+        var repo = Path.Combine(_dir, "repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        Directory.CreateDirectory(Path.Combine(repo, "sub", "other", ".git"));
+        HashSet<string> roots = new([repo], StringComparer.OrdinalIgnoreCase);
+
+        Assert.True(Git.IsIn(repo + Path.DirectorySeparatorChar, roots));
+        Assert.True(Git.IsIn(Path.Combine(repo, "sub"), roots));
+        Assert.False(Git.IsIn(Path.Combine(repo, "sub", "other"), roots));
+        Assert.False(Git.IsIn(_dir, roots));
+        Assert.False(Git.IsIn("", roots));
+        Assert.False(Git.IsIn("repo", roots));
+    }
+
+    [Fact]
     public void Form_TypesIntoTheChosenField()
     {
-        var form = new NewSessionForm("ab", @"C:\", ["one", "two", "three"], "one", []);
+        var form = new NewSessionForm("Claude", @"C:\", ["one", "two", "three"], "one", []);
+        foreach (var c in "ab")
+            form.Handle(new KeyInput(Key.None, c));
         form.Handle(new KeyInput(Key.Left));
         form.Handle(new KeyInput(Key.None, 'x'));
         form.Handle(new KeyInput(Key.Delete));

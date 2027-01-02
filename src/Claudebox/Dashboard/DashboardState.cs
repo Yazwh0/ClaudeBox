@@ -122,20 +122,41 @@ internal sealed class TextField(string text = "")
 }
 
 /// <summary>The new session box: a name, a folder and a work type.</summary>
-internal sealed class NewSessionForm(string name, string folder, IReadOnlyList<string> works, string? work, IReadOnlyList<string> folders)
+/// <param name="defaultName">What it's called if you don't give it a name.</param>
+/// <param name="isInUse">Whether another running session is working in the repository a folder is in.</param>
+internal sealed class NewSessionForm(string defaultName, string folder, IReadOnlyList<string> works, string? work, IReadOnlyList<string> folders,
+    Func<string, bool>? isInUse = null)
 {
     public const int NameField = 0, FolderField = 1, WorkField = 2, WorktreeField = 3, FieldCount = 4;
 
-    public TextField Name { get; } = new(name);
+    public string DefaultName { get; } = defaultName;
+    public TextField Name { get; } = new();
     public TextField Folder { get; } = new(folder);
     public IReadOnlyList<string> Works { get; } = works;
     /// <summary>Folders other sessions use, to pick from.</summary>
     public IReadOnlyList<string> Folders { get; } = folders;
     public int WorkIndex { get; set; } = Math.Max(0, works.ToList().FindIndex(w => w.Equals(work, StringComparison.OrdinalIgnoreCase)));
-    /// <summary>Whether it gets its own copy of the repository.</summary>
-    public bool Worktree { get; set; }
+    /// <summary>Whether it gets its own copy of the repository. Until you choose, it does if the repository's in use.</summary>
+    public bool Worktree { get => _worktree ?? IsInUse; set => _worktree = value; }
+    private bool? _worktree;
+
+    /// <summary>Only looks again when the folder changes, as this is drawn all the time.</summary>
+    public bool IsInUse
+    {
+        get
+        {
+            if (_lookedAt != Folder.Text)
+                (_lookedAt, _isInUse) = (Folder.Text, isInUse?.Invoke(Folder.Text) == true);
+            return _isInUse;
+        }
+    }
+    private string? _lookedAt;
+    private bool _isInUse;
+
     public int Field { get; set; }
     public string? Error { get; set; }
+
+    public string ChosenName => NameClash.CleanName(Name.Text) is { Length: > 0 } name ? name : DefaultName;
 
     public string? Work => Works.Count == 0 ? null : Works[WorkIndex];
 

@@ -173,12 +173,63 @@ public class LaunchArgumentTests
     [Fact]
     public void Fragment_IsAHiddenClaudeBoxProfile()
     {
-        using var doc = JsonDocument.Parse(ProfileFragment.Build(@"C:\icons\box.ico"));
+        using var doc = JsonDocument.Parse(ProfileFragment.Build("ClaudeBox", @"C:\icons\box.ico"));
         var profile = doc.RootElement.GetProperty("profiles")[0];
 
         Assert.Equal("ClaudeBox", profile.GetProperty("name").GetString());
         Assert.Equal(@"C:\icons\box.ico", profile.GetProperty("icon").GetString());
         Assert.True(profile.GetProperty("hidden").GetBoolean());
+    }
+
+    [Fact]
+    public void DashboardFragment_IsLikeTheSessionsProfileButForItsNameAndIcon()
+    {
+        var sessions = WindowsTerminal.ParseProfile("""
+            {
+                // a comment
+                "profiles": { "list": [
+                    { "guid": "{a}", "name": "cmd" },
+                    { "guid": "{b}", "name": "ClaudeBox", "source": "ClaudeBox", "icon": "old.ico", "hidden": false, "commandline": "x", "font": { "face": "Meslo" }, },
+                ] },
+            }
+            """, "claudebox");
+        using var doc = JsonDocument.Parse(ProfileFragment.Build("ClaudeBox Dash", "new.ico", sessions));
+        var profile = doc.RootElement.GetProperty("profiles")[0];
+
+        Assert.Equal("ClaudeBox Dash", profile.GetProperty("name").GetString());
+        Assert.Equal("new.ico", profile.GetProperty("icon").GetString());
+        Assert.True(profile.GetProperty("hidden").GetBoolean());
+        Assert.Equal("Meslo", profile.GetProperty("font").GetProperty("face").GetString());
+        Assert.False(profile.TryGetProperty("guid", out _));
+        Assert.False(profile.TryGetProperty("source", out _));
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("[]")]
+    [InlineData("""{ "profiles": { "list": [ { "name": 1 }, 2 ] } }""")]
+    public void ParseProfile_NotThere_IsNull(string json)
+    {
+        Assert.Null(WindowsTerminal.ParseProfile(json, "ClaudeBox"));
+    }
+
+    [Fact]
+    public void DashboardFragment_WrittenUnlessYouMadeYourOwnOrWantNone()
+    {
+        // Even if you made the sessions' one yourself.
+        Assert.True(ProfileFragment.ShouldWriteDashboard(new Config(), Profiles("ClaudeBox"), exists: false));
+        Assert.True(ProfileFragment.ShouldWriteDashboard(new Config(), Profiles("ClaudeBox Dash"), exists: true));
+        Assert.False(ProfileFragment.ShouldWriteDashboard(new Config(), Profiles("ClaudeBox Dash"), exists: false));
+        Assert.False(ProfileFragment.ShouldWriteDashboard(new Config { Profile = "none" }, Profiles("cmd"), exists: false));
+    }
+
+    [Fact]
+    public void DashboardProfile_IsItsOwnOnceWindowsTerminalHasIt()
+    {
+        Assert.Equal("ClaudeBox Dash", WindowsTerminal.DashboardProfile(new Config(), Profiles("ClaudeBox", "ClaudeBox Dash"), "{cmd}"));
+        Assert.Equal("ClaudeBox", WindowsTerminal.DashboardProfile(new Config(), Profiles("ClaudeBox"), "{cmd}"));
+        Assert.Equal("{cmd}", WindowsTerminal.DashboardProfile(new Config(), Profiles("{cmd}"), "{cmd}"));
+        Assert.Equal("{cmd}", WindowsTerminal.DashboardProfile(new Config { Profile = "none" }, Profiles("ClaudeBox Dash"), "{cmd}"));
     }
 
     [Theory]

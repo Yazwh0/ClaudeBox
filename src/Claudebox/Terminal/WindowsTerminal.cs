@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Claudebox.Launch;
 using Claudebox.Registry;
 
@@ -97,6 +98,42 @@ internal static class WindowsTerminal
         }
     }
 
+    /// <summary>A profile's settings, by its GUID or name, or null if it isn't in the file.</summary>
+    internal static JsonObject? ParseProfile(string json, string id)
+    {
+        try
+        {
+            var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            var profiles = (root as JsonObject)?["profiles"];
+            return ((profiles as JsonObject)?["list"] ?? profiles) is not JsonArray list ? null
+                : list.OfType<JsonObject>().FirstOrDefault(p => Is(p["guid"]) || Is(p["name"]));
+        }
+        catch (Exception e) when (e is JsonException or ArgumentException)
+        {
+            // ArgumentException is for the same setting twice.
+            return null;
+        }
+
+        bool Is(JsonNode? value) => value is JsonValue v && v.TryGetValue<string>(out var text) && text.Equals(id, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static JsonObject? ReadProfile(string id)
+    {
+        foreach (var path in SettingsFiles())
+        {
+            try
+            {
+                if (File.Exists(path) && ParseProfile(File.ReadAllText(path), id) is { } profile)
+                    return profile;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The same as not finding it there.
+            }
+        }
+        return null;
+    }
+
     private static HashSet<string>? ReadProfiles(string path)
     {
         try
@@ -142,13 +179,21 @@ internal static class WindowsTerminal
     {
         var info = new ProcessStartInfo("wt.exe") { UseShellExecute = false };
         var profiles = AllProfiles();
-        var profile = KnownProfile(Configured(config.Profile), profiles) ?? CurrentProfileIn(profiles);
+        if (ProfileFragment.EnsureDashboard(config, profiles, Configured(config.Profile) is { } sessions ? ReadProfile(sessions) : null))
+            Console.WriteLine($"Added a {ProfileFragment.DashboardName} profile to Windows Terminal for the dashboard. It'll use it once Windows Terminal restarts.");
+        var profile = DashboardProfile(config, profiles, CurrentProfileIn(profiles));
         foreach (var arg in BuildDashboardArguments(title, Environment.CurrentDirectory, AppCopy.Command(), newWindow, profile))
             info.ArgumentList.Add(arg);
 
         using var process = Process.Start(info)
             ?? throw new InvalidOperationException("Failed to start Windows Terminal (wt.exe).");
     }
+
+    /// <summary>The dashboard's own profile once Windows Terminal has read it, and until then the one sessions get.</summary>
+    internal static string? DashboardProfile(Config config, IReadOnlySet<string>? profiles, string? current) =>
+        Configured(config.Profile) is not { } sessions ? current
+        : profiles?.Contains(ProfileFragment.DashboardName) == true ? ProfileFragment.DashboardName
+        : KnownProfile(sessions, profiles) ?? current;
 
     internal static List<string> BuildDashboardArguments(string title, string folder, IReadOnlyList<string> cbCommand, bool newWindow, string? profile)
     {

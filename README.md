@@ -82,7 +82,7 @@ Hover over a session and click it to go to its tab, or to resume it if it isn't 
 | `S` | Send the session a prompt, or queue one (see [`cb send`](#cb-send-session-prompt)). Pasting several lines works |
 | `V` | Read back through the conversation |
 | `/` | Search every conversation, and open one (see [`cb search`](#cb-search-words)) |
-| `N` | Start a new session: pick its name, folder and work type, and whether it gets its own copy of the repository |
+| `N` | Start a new session: pick its name (or leave it empty for the default), folder (the one you ran `cb dash` in to begin with) and work type, and whether it gets its own copy of the repository, which it does unless you say otherwise if another running session is using that one |
 | `R` | Reopen interrupted sessions, like `cb restore` |
 | `D` | Forget a session that isn't running, after asking; its transcript is kept |
 | `L` | Lock the session, or unlock it (see [`cb lock`](#cb-lock-session)); locked ones have a `§` |
@@ -253,7 +253,7 @@ Setting it replaces what was there, so give every argument you want each time. P
 
 ### Tab profile
 
-cb's tabs open in their own Windows Terminal profile, `ClaudeBox`, so you can give them their own icon, font or background in Windows Terminal's settings. cb adds it the first time it opens a tab, as a fragment (the way apps add profiles, without touching your `settings.json`). It's hidden from the dropdown and has the Claude icon, which cb copies next to the fragment so it stays put when cb updates. The icon is Anthropic's and this profile is the only thing cb uses it for (see [NOTICE](NOTICE.md)). cb keeps the fragment up to date; changes show once Windows Terminal restarts. Windows Terminal reads it when it next starts; until then, and whenever a profile isn't there, tabs copy the profile of the tab you run cb from. `cb doctor` shows which they get. Use `profile` to pick a different profile by name or GUID:
+cb's tabs open in their own Windows Terminal profile, `ClaudeBox`, so you can give them their own icon, font or background in Windows Terminal's settings. cb adds it the first time it opens a tab, as a fragment (the way apps add profiles, without touching your `settings.json`). It's hidden from the dropdown and has the Claude icon, which cb copies next to the fragment so it stays put when cb updates. The icon is Anthropic's and cb's profiles are the only thing it's used for (see [NOTICE](NOTICE.md)). cb keeps the fragment up to date; changes show once Windows Terminal restarts. Windows Terminal reads it when it next starts; until then, and whenever a profile isn't there, tabs copy the profile of the tab you run cb from. `cb doctor` shows which they get. Use `profile` to pick a different profile by name or GUID:
 
 ```
 cb config set profile "My profile"               a different profile
@@ -261,6 +261,8 @@ cb work add hotfix --profile "ClaudeBox hotfix"  hotfix tabs get their own
 cb config set profile none                       always copy the current tab's
 cb config unset profile                          back to ClaudeBox
 ```
+
+The dashboard has a profile too, `ClaudeBox Dash`, with a brighter icon so you can pick out its tab. cb adds it the first time you run `cb dash`, copying everything else from your sessions' profile, and the dashboard uses it once Windows Terminal restarts. With `profile` set to `none` it copies the current tab's like the rest.
 
 A work type's profile comes first, then `profile`, then the current tab's; any that Windows Terminal doesn't have is skipped. Like Claude arguments, it's read each time a session opens.
 
